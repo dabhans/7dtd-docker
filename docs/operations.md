@@ -19,6 +19,15 @@ with the game, with your values filled in. Settings the installed version does n
 because the game refuses to start with them. While the BepInEx mod loader is on, they are kept, because
 a mod may need them. The old file is then kept as `serverconfig.xml.old`.
 
+## Changing the game version
+
+Set `GAME_BRANCH` in `.env`, for example `v2.6`, and run `docker compose up -d`. The names are those of the
+game's betas in Steam. With `public` the server follows the latest stable version.
+
+Create and download a backup first, and choose a new `GameName` when you go back to an older version, so
+that it does not open a world from a newer one. Settings that the chosen version does not have are removed.
+Players need the same version.
+
 ## Backups
 
 **Create backup** on the panel's **Backups** page packs everything that makes the server yours into
@@ -80,9 +89,9 @@ See above.
 **SteamCMD fails again and again.** Check the free disk space. If that is fine, remove its files and
 let them be downloaded again: `docker compose down && docker volume rm 7dtd-docker_server`.
 
-**The server crashes while loading after you added mod settings.** The game crashes when no installed mod
-knows a setting, and V2.6 does not even log why. Remove the ones you added at the bottom of the **Settings** page, and
-check that the mod and the loader are enabled.
+**The server crashes while loading after you added mod settings.** The game crashes when no
+installed mod knows a setting, and V2.6 does not even log why. Remove the ones you added at the bottom of
+the **Settings** page, and check that the mod and the loader are enabled.
 
 **The server crashes after a game update or a new mod.** Disable your mods in the panel, start the
 server, and switch them back on a few at a time.

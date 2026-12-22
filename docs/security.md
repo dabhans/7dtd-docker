@@ -12,7 +12,7 @@
 ## The panel has no login
 
 Everybody who can reach the panel controls the server, and can run code in the container by uploading
-a mod. That is a deliberate choice for a trusted LAN. Two things to do:
+a mod or importing a backup with mods. That is a deliberate choice for a trusted LAN. Two things to do:
 
 1. Do not forward port 8090, and do not put the panel behind a public reverse proxy. Behind a proxy
    every visitor appears to come from your LAN, which defeats the check below.

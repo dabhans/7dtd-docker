@@ -54,7 +54,7 @@ Port 8090 (TCP) is the panel. Leave it out.
 | World | Save, message everyone, set the time and weather, call airdrops and hordes, try out values live |
 | Players | Message, give items, kick, ban, make admin, whitelist, and see who has which access |
 | Mods | Upload, switch on and off, and delete mods. See [Mods](docs/mods.md) |
-| Settings | Every setting in the game's `serverconfig.xml`, with the game's own descriptions |
+| Settings | Every setting in the game's `serverconfig.xml`, with the game's own descriptions, and settings that mods add |
 | Backups | Create, download, import and restore backups. See [Backups](docs/operations.md#backups) |
 
 Changes to settings and mods take effect at the next restart. The panel tells you when one is due.
@@ -62,7 +62,8 @@ Changes to settings and mods take effect at the next restart. The panel tells yo
 The settings page is built from the `serverconfig.xml` that comes with the installed game, so it
 always matches your version. Since version 3 the game keeps difficulty, day length, loot, blood
 moons and similar rules in a single `SandboxCode`. To change them, start a new game in your own
-client, set the sandbox options, press the copy button and paste the code into **Settings**.
+client, set the sandbox options, press the copy button and paste the code into **Settings**. Older
+versions have them as separate settings.
 
 ## Updating
 
@@ -72,6 +73,8 @@ docker compose up -d --force-recreate
 
 That updates SteamCMD and the game. **Update game** in the panel does the same without recreating
 the container. If Steam cannot be reached, the installed version is started instead.
+
+To run another version of the game, see [Changing the game version](docs/operations.md#changing-the-game-version).
 
 To update this project and the base system as well:
 

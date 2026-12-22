@@ -8,7 +8,7 @@
 3. Restart the server.
 
 The panel looks for every folder with a `ModInfo.xml`, wherever it is in the archive, and installs
-each as a mod. Archives without one are refused, because the game could not load them. If an archive
+each as a mod. Archives with neither a mod nor the BepInEx loader (see below) are refused. If an archive
 offers alternative versions of the same mod, unpack it and upload the one you want.
 
 Uploading a mod again replaces its folder, including settings you changed inside it. A disabled mod
@@ -50,13 +50,17 @@ Such mods can have settings of their own. Choose **Add mod settings** on the **S
 the `<property .../>` lines from the mod's instructions. They are passed to the game only while the
 loader is on.
 
+With the loader on, the log shows an error about loading types from `MonoMod.RuntimeDetour`. The loader
+and the game bring different versions of it. The game started and ran normally with it in our tests.
+
 ### Undead Legacy
 
-For version 2.7.40, which is made for the game's version 2.6:
+For version 2.7.40, which is made for the game's version 2.6. The loader and a small test mod have been
+tested on V2.6 (b14), but Undead Legacy itself has not been run with this project yet.
 
-1. Create a backup if the server has a world you want to keep.
+1. Create a backup if the server has a world you want to keep, and download it.
 2. Set `GAME_BRANCH=v2.6` in `.env` and run `docker compose up -d`. Check on the **Console** page that
-   the game version is 2.6.
+   the game version is V 2.6 (b14).
 3. Upload `UndeadLegacy_2.7.40.zip` on the **Mods** page, as downloaded, and choose **Turn off Easy
    Anti-Cheat** there.
 4. On the **Settings** page, enter a new `GameName` so that a new world is made. If you want to change the
@@ -64,7 +68,8 @@ For version 2.7.40, which is made for the game's version 2.6:
 5. Restart the server.
 
 Every player needs the `v2.6` branch in Steam (**Properties > Betas**), the same version of Undead Legacy
-and the game started without EAC. Plan for 12 GB of memory or more.
+and the game started without EAC. Plan for 12 GB of memory or more, and
+about 25 GB of free disk space for the installation.
 
 ## Load order
 
