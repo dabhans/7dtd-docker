@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from panel.app import create_app  # noqa: E402
+from panel.loader import Loader  # noqa: E402
 from panel.settings import Settings  # noqa: E402
 
 HERE = Path(__file__).parent
@@ -37,6 +38,12 @@ def settings(tmp_path):
     (result.game_dir / "serverconfig.xml").write_bytes((HERE / "serverconfig.xml").read_bytes())
     (result.game_dir / "Mods" / "0_TFP_Harmony").mkdir(parents=True)
     return result
+
+
+@pytest.fixture(autouse=True)
+def no_links_on_windows(monkeypatch):
+    if os.name == "nt":  # needs a privilege there; the container is what counts
+        monkeypatch.setattr(Loader, "link", lambda self: [])
 
 
 @pytest.fixture

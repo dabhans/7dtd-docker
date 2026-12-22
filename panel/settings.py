@@ -55,8 +55,8 @@ class Settings:
     auto_start: bool = True
     restart_on_crash: bool = True
     stop_timeout: int = 90
-    max_upload: int = 4096 * 1024**2
-    max_unpacked: int = 20480 * 1024**2
+    max_upload: int = 20480 * 1024**2
+    max_unpacked: int = 40960 * 1024**2
     max_files: int = 200_000
     allowed_nets: list = field(
         default_factory=lambda: [ipaddress.ip_network(n) for n in PRIVATE_NETS.split(",")]
@@ -79,8 +79,8 @@ class Settings:
             auto_start=_bool("AUTO_START", True),
             restart_on_crash=_bool("RESTART_ON_CRASH", True),
             stop_timeout=_int("STOP_TIMEOUT", 90, 5, 3600),
-            max_upload=_int("MAX_UPLOAD_MB", 4096, 1, 1_000_000) * 1024**2,
-            max_unpacked=_int("MAX_UNPACKED_MB", 20480, 1, 1_000_000) * 1024**2,
+            max_upload=_int("MAX_UPLOAD_MB", 20480, 1, 1_000_000) * 1024**2,
+            max_unpacked=_int("MAX_UNPACKED_MB", 40960, 1, 1_000_000) * 1024**2,
             allowed_nets=[
                 ipaddress.ip_network(n) for n in _list("PANEL_ALLOWED_NETWORKS", PRIVATE_NETS)
             ],
@@ -105,7 +105,11 @@ class Settings:
 
     @property
     def mods_dir(self) -> Path:
-        return self.user_data / "Mods"
+        return self.data_dir / "mods"
+
+    @property
+    def loader_dir(self) -> Path:
+        return self.data_dir / "loader"
 
     @property
     def disabled_mods_dir(self) -> Path:
@@ -124,9 +128,17 @@ class Settings:
             self.server_dir,
             self.game_dir,
             self.home_dir,
+            self.user_data,
             self.mods_dir,
+            self.loader_dir,
             self.disabled_mods_dir,
             self.tmp_dir,
             self.config_file.parent,
         ):
             path.mkdir(parents=True, exist_ok=True)
+        # The game would load mods from here too, but some only work from the game folder.
+        other = self.user_data / "Mods"
+        if other.is_dir():
+            for mod in other.iterdir():
+                if mod.is_dir() and not (self.mods_dir / mod.name).exists():
+                    mod.rename(self.mods_dir / mod.name)

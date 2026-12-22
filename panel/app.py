@@ -17,6 +17,7 @@ from aiohttp import web
 
 from .backups import SUFFIX, BackupError, BackupStore
 from .config import ConfigError, ServerConfig
+from .loader import Loader
 from .mods import ModError, ModStore, archive_stem
 from .security import add_headers, guard
 from .settings import Settings
@@ -220,6 +221,18 @@ async def put_config(request):
     return web.json_response({"ok": True})
 
 
+@routes.post("/api/config/extra/{action:add|remove}")
+async def change_extra(request):
+    data = await body(request)
+    config: ServerConfig = request.app["config"]
+    if request.app["supervisor"].state == "restoring":
+        raise Busy("A backup is being restored. Try again when it has finished.")
+    if request.match_info["action"] == "remove":
+        config.remove_extra(text_field(data, "name"))
+        return web.json_response({"ok": True})
+    return web.json_response({"added": config.add_extras(text_field(data, "text"))})
+
+
 # ---- mods ---------------------------------------------------------------------------------------
 
 
@@ -230,6 +243,7 @@ async def list_mods(request):
     return web.json_response(
         {
             "mods": mods,
+            "loader": {"installed": request.app["loader"].installed, "active": request.app["loader"].active},
             "eac_enabled": config.value("EACEnabled").lower() == "true",
             "max_upload": request.app["settings"].max_upload,
         }
@@ -285,6 +299,21 @@ async def change_mod(request):
     else:
         await mods.set_enabled(folder, action == "enable")
     request.app["supervisor"].emit("panel", f"Mod {folder!r}: {action}d")
+    return web.json_response({"ok": True})
+
+
+@routes.post("/api/loader/{action:enable|disable|delete}")
+async def change_loader(request):
+    loader: Loader = request.app["loader"]
+    action = request.match_info["action"]
+    async with request.app["mods"].lock:
+        if not loader.installed:
+            return fail("The mod loader is not installed.")
+        if action == "delete":
+            await asyncio.to_thread(loader.delete)
+        else:
+            loader.set_enabled(action == "enable")
+    request.app["supervisor"].emit("panel", f"BepInEx mod loader: {action}d")
     return web.json_response({"ok": True})
 
 
@@ -355,10 +384,11 @@ def create_app(settings: Settings, boot: bool = True) -> web.Application:
     settings.make_dirs()
     app = web.Application(middlewares=[guard, errors], client_max_size=1024 * 1024)
     app["settings"] = settings
-    app["config"] = ServerConfig(settings)
-    app["mods"] = ModStore(settings)
+    app["loader"] = Loader(settings)
+    app["config"] = ServerConfig(settings, app["loader"])
+    app["mods"] = ModStore(settings, app["loader"])
     app["backups"] = BackupStore(settings)
-    app["supervisor"] = Supervisor(settings, app["config"], app["mods"], app["backups"])
+    app["supervisor"] = Supervisor(settings, app["config"], app["mods"], app["backups"], app["loader"])
     app["streams"] = set()
     app["mods"].clear_tmp()
     app.add_routes(routes)

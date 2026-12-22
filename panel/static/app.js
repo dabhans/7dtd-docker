@@ -393,13 +393,30 @@ function modRow(mod) {
         }) })));
 }
 
+function loaderRow({ active }) {
+  const change = (action) => attempt(async () => {
+    try { await api(`loader/${action}`, { method: "POST" }); }
+    finally { await Promise.all([loadMods(), refreshStatus()]); }
+  });
+  return el("li", { className: active ? "" : "off" },
+    el("div", { className: "what" },
+      el("h3", { textContent: "BepInEx mod loader" }),
+      el("p", { textContent: "Came with one of your mods and starts together with the game. Mods that need it do not work without it." })),
+    el("div", { className: "do" },
+      el("label", { className: "check" },
+        el("input", { type: "checkbox", checked: active, onchange: change(active ? "disable" : "enable") }), "Enabled"),
+      el("button", { type: "button", textContent: "Delete", onclick: attempt(async () => {
+        if (await ask({ title: "Delete the BepInEx mod loader?", text: "Its settings are deleted too. Mods that need it stop working until you upload it again.", ok: "Delete" })) await change("delete")();
+      }) })));
+}
+
 async function loadMods() {
-  const { mods, eac_enabled } = await api("mods");
+  const { mods, eac_enabled, loader } = await api("mods");
   const own = mods.filter((mod) => !mod.builtin);
   $("eac-note").hidden = !(eac_enabled && own.some((mod) => mod.enabled && mod.has_code));
   const builtin = mods.filter((mod) => mod.builtin);
   $("mods").replaceChildren(
-    own.length ? el("ul", { className: "list" }, ...own.map(modRow)) : el("p", { className: "empty", textContent: "No mods are installed yet." }),
+    own.length || loader.installed ? el("ul", { className: "list" }, loader.installed ? loaderRow(loader) : null, ...own.map(modRow)) : el("p", { className: "empty", textContent: "No mods are installed yet." }),
     builtin.length ? el("details", {}, el("summary", { textContent: `Included with the game (${builtin.length})` }), el("ul", { className: "list" }, ...builtin.map(modRow))) : "");
 }
 
@@ -545,13 +562,35 @@ function settingRow(setting) {
   }
   if (setting.locked) input.disabled = true;
   else controls.set(setting.name, input);
-  const note = setting.locked ? "Managed by the container." : setting.value !== setting.default ? `Default: ${setting.default || "empty"}` : "";
+  const note = setting.extra ? "" : setting.locked ? "Managed by the container." : setting.value !== setting.default ? `Default: ${setting.default || "empty"}` : "";
   return el("div", { className: "setting" },
     el("div", {},
       el("label", { htmlFor: id, textContent: setting.name }),
-      el("p", { textContent: [setting.description, note].filter(Boolean).join(" ") })),
+      el("p", { textContent: [setting.description, note].filter(Boolean).join(" ") }),
+      setting.extra ? el("button", { type: "button", textContent: "Remove", onclick: attempt(() => changeExtra("remove", { name: setting.name })) }) : null),
     input, list ?? "");
 }
+
+async function changeExtra(action, data) {
+  if (Object.keys(changedValues()).length) throw new Error("Save or discard your other changes first.");
+  const result = await api(`config/extra/${action}`, { method: "POST", data });
+  await Promise.all([loadSettings(), refreshStatus()]);
+  return result;
+}
+
+function showExtra(open) {
+  $("extra").hidden = !open;
+  $("extra-open").hidden = open;
+  if (open) $("extra-text").focus();
+}
+$("extra-open").addEventListener("click", () => showExtra(true));
+$("extra-close").addEventListener("click", () => showExtra(false));
+$("extra-add").addEventListener("click", attempt(async () => {
+  const { added } = await changeExtra("add", { text: $("extra-text").value });
+  $("extra-text").value = "";
+  showExtra(false);
+  toast(`Added ${added.join(", ")}.`);
+}));
 
 async function loadSettings() {
   const result = await api("config");
@@ -562,7 +601,9 @@ async function loadSettings() {
   } else {
     const groups = Map.groupBy(settings, (s) => s.section);
     $("config").replaceChildren(...[...groups].map(([name, items]) =>
-      el("div", { className: "group" }, name ? el("h3", { textContent: name }) : null, ...items.map(settingRow))));
+      el("div", { className: "group" }, name ? el("h3", { textContent: name }) : null,
+        items[0].extra && !result.extras_active ? el("p", { className: "muted intro", textContent: "Not in use: the game only gets these while the BepInEx mod loader is installed and enabled, because it does not start with settings it does not know." }) : null,
+        ...items.map(settingRow))));
   }
   showName();
   showChanges();

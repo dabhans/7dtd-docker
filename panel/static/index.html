@@ -156,6 +156,16 @@
       <div class="toolbar">
         <h2>Server settings</h2>
         <input type="search" id="config-filter" placeholder="Find a setting" aria-label="Find a setting">
+        <button type="button" id="extra-open">Add mod settings</button>
+      </div>
+      <div id="extra" class="group" hidden>
+        <label for="extra-text"><strong>Settings from a mod's instructions</strong></label>
+        <p class="muted">Some mods with their own loader add settings to serverconfig.xml. Paste the lines here.</p>
+        <textarea id="extra-text" rows="5" spellcheck="false" placeholder='&lt;property name="WanderingHordeFrequency" value="16"/&gt;'></textarea>
+        <div class="actions">
+          <button type="button" id="extra-add" class="primary">Add</button>
+          <button type="button" id="extra-close">Cancel</button>
+        </div>
       </div>
       <div id="config"></div>
       <div class="savebar" id="savebar" hidden>

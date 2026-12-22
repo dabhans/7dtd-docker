@@ -3,6 +3,7 @@
 ServerName picks the behaviour: "crash" exits by itself, "deaf" ignores the shutdown command.
 """
 
+import os
 import re
 import socketserver
 import sys
@@ -31,7 +32,10 @@ class Telnet(socketserver.StreamRequestHandler):
         for raw in self.rfile:
             command = raw.decode().strip()
             self.reply(log(f"Executing command '{command}' by Telnet from 127.0.0.1:40510"))
-            if command == "lp":
+            if command == "env":
+                self.reply(os.environ.get("DOORSTOP_TARGET_ASSEMBLY", "none") + " " + " ".join(sys.argv[1:-1]))
+                self.reply("mods " + ",".join(sorted(os.listdir("Mods"))))
+            elif command == "lp":
                 self.reply(
                     "1. id=171, Bob, the <b>builder</b>, pos=(-1.5, 61.1, 2.0), rot=(0.0, 1.0, 0.0), remote=True, "
                     "health=100, deaths=2, zombies=30, players=0, score=30, level=7, pltfmid=Steam_76561198021925107, "
@@ -57,6 +61,9 @@ class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
+if "ModOnly" in config and not os.environ.get("DOORSTOP_ENABLED"):
+    print("Unknown config option: ModOnly", flush=True)
+    sys.exit(1)
 print("ERROR: Shader Sprites/Mask shader is not supported on this GPU", flush=True)
 log("Version: V 3.5.0 (b16) Compatibility Version: V 3.5.0, Build: LinuxServer 64 Bit")
 if config["ServerName"] == "crash":

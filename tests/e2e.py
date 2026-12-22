@@ -2,10 +2,13 @@
 
 import io
 import json
+import os
 import subprocess
+import tempfile
 import time
 import urllib.request
 import zipfile
+from pathlib import Path
 
 URL = "http://127.0.0.1:8090/api/"
 
@@ -50,6 +53,8 @@ status = wait_for("running", 40)
 print(json.dumps(status, indent=1))
 assert status["version"].startswith("V ") and status["build"] and not status["restart_needed"]
 assert status["usage"]["memory"] > 500e6
+branch = os.environ.get("GAME_BRANCH", "public")
+assert status["branch"] == branch and (branch == "public" or status["version"].startswith(f"V {branch[1:]}")), status
 
 # Hardening
 assert docker("exec", "7dtd", "id", "-u").strip() == "1000"
@@ -104,6 +109,75 @@ assert "PanelTestMod: 1.2.3" in command("version")
 assert not call("status")["restart_needed"]
 assert "= 100" in command("getgamepref XPMultiplier"), "the page says a restart undoes this"
 
+# An overhaul with the BepInEx loader, packed like Undead Legacy, including the same loader release
+RELEASES = "https://github.com/BepInEx/"
+work = Path(tempfile.mkdtemp())
+libs = work / "libs"
+libs.mkdir()
+docker("cp", "7dtd:/server/7dtd/7DaysToDieServer_Data/Managed", str(work))
+for name in ("UnityEngine.dll", "UnityEngine.CoreModule.dll"):
+    (work / "Managed" / name).rename(libs / name)
+with urllib.request.urlopen(RELEASES + "BepInEx/releases/download/v5.4.23.5/BepInEx_linux_x64_5.4.23.5.zip") as reply:
+    bepinex = zipfile.ZipFile(io.BytesIO(reply.read()))
+(libs / "BepInEx.dll").write_bytes(bepinex.read("BepInEx/core/BepInEx.dll"))
+build = ["dotnet", "build", "-c", "Release", "-o", str(work / "out"), f"-p:Libs={libs}", "tests/plugin"]
+subprocess.run(build, check=True)
+finder = "BepInEx.MultiFolderLoader"
+with urllib.request.urlopen(f"{RELEASES}{finder}/releases/download/v1.3.1/{finder}.dll") as reply:
+    finder_dll = reply.read()
+buffer = io.BytesIO()
+with zipfile.ZipFile(buffer, "w") as archive:
+    for name in bepinex.namelist():
+        if name.startswith("BepInEx/") and not name.endswith("/"):
+            archive.writestr(name, bepinex.read(name))
+    archive.writestr("doorstop_libs/libdoorstop_x64.so", bepinex.read("libdoorstop.so"))
+    archive.writestr("doorstop_config.ini", "[MultiFolderLoader]\nbaseDir = Mods/\n")
+    archive.writestr(f"BepInEx/patchers/{finder}.dll", finder_dll)
+    archive.writestr("Mods/Overhaul/ModInfo.xml", '<xml><Name value="Overhaul"/><Version value="9.9.9"/></xml>')
+    archive.write(work / "out" / "PanelPlugin.dll", "Mods/Overhaul/plugins/PanelPlugin.dll")
+print(call("mods", buffer.getvalue(), headers={"X-Filename": "Overhaul.zip"}))
+
+
+def log_since_start():
+    return docker("logs", "7dtd").rpartition("Stopping the game server.")[2]
+
+
+def mods_in_use():
+    version, log = command("version"), log_since_start()
+    print(*[line[:250] for line in log.splitlines() if "BepInEx" in line or "PanelPlugin" in line], sep="\n")
+    assert "Overhaul: 9.9.9" in version
+    assert "PanelPlugin started from /server/7dtd/Mods/Overhaul/plugins/PanelPlugin.dll" in log
+
+
+call("server/restart", b"")
+wait_for("running", 10)
+mods_in_use()
+assert "libdl.so.2" in docker("exec", "7dtd", "cat", "/server/7dtd/7DaysToDieServer_Data/MonoBleedingEdge/etc/mono/config")
+
+# A setting that no installed mod knows: the game does not start, and the panel says why.
+call("config/extra/add", {"text": '<property name="NoModKnowsThis" value="1"/>'})
+call("server/restart", b"")
+for _ in range(120):
+    time.sleep(1)
+    if "NoModKnowsThis" in (message := call("status")["message"]):
+        break
+print(message)
+print(*log_since_start().splitlines()[-25:], sep="\n")
+assert "NoModKnowsThis" in message
+call("config/extra/remove", {"name": "NoModKnowsThis"})
+wait_for_recovery = time.time() + 300
+while call("status")["state"] != "running" and time.time() < wait_for_recovery:
+    time.sleep(2)
+mods_in_use()
+
+# Without the loader the mod's code must not run.
+call("loader/disable", b"")
+call("server/restart", b"")
+wait_for("running", 10)
+assert "PanelPlugin started" not in log_since_start()
+assert not docker("exec", "7dtd", "find", "/server/7dtd", "-maxdepth", "1", "-type", "l")
+call("loader/enable", b"")
+
 # Backup, then change something, then restore
 call("backups", b"")
 wait_for("running", 10)
@@ -111,6 +185,7 @@ wait_for("running", 10)
 print(backup)
 assert backup["server_name"] == "Panel test server" and backup["game_version"] == status["version"]
 call("mods/delete", {"folder": "PanelTestMod"})
+call("loader/delete", b"")
 call("config", {"values": {"ServerName": "Something else"}}, "PUT")
 call("backups/restore", {"file": backup["file"]})
 wait_for("running", 10)
@@ -127,4 +202,5 @@ wait_for("running", 15)
 assert "PanelTestMod: 1.2.3" in command("version")
 values = {s["name"]: s["value"] for s in call("config")["settings"]}
 assert values["ServerName"] == "Panel test server"
+mods_in_use()
 print("All good.")

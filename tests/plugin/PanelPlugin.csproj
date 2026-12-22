@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built by e2e.py against the DLLs of the installed game and of BepInEx, both in $(Libs). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(Libs)/*.dll" Private="false" />
+  </ItemGroup>
+</Project>

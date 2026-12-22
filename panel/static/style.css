@@ -48,7 +48,7 @@ main { padding-block: 24px 80px; }
 .intro { max-width: 75ch; margin-bottom: 16px; }
 .empty { padding: 28px 16px; color: var(--muted); text-align: center; border: 1px solid var(--line); border-radius: var(--radius); }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button, .button { padding: 7px 14px; min-height: 38px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
 button:hover:not(:disabled), .button:hover { border-color: var(--muted); }
 .button { display: inline-block; color: inherit; text-decoration: none; }
@@ -57,6 +57,7 @@ button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button.primary:hover:not(:disabled) { filter: brightness(1.1); }
 input:not([type=checkbox], [type=file]), select { padding: 7px 10px; min-height: 38px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+textarea { display: block; width: 100%; margin-block: 8px; padding: 7px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font: 13px/1.5 ui-monospace, Consolas, monospace; }
 input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 a { color: var(--link); }
@@ -111,6 +112,7 @@ summary { cursor: pointer; color: var(--muted); padding-block: 6px; }
 .setting:last-of-type { border-radius: 0 0 var(--radius) var(--radius); }
 .setting label { font-weight: 600; overflow-wrap: anywhere; }
 .setting p { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.setting button { justify-self: start; margin-top: 6px; }
 .setting.changed { box-shadow: inset 3px 0 var(--accent); }
 .setting input:not([type=checkbox]), .setting select { width: 100%; }
 .savebar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 -4px 16px rgb(0 0 0 / .15); }

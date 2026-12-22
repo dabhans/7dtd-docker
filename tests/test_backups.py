@@ -110,7 +110,7 @@ async def test_names_are_not_paths(make_client, settings):
     assert (settings.data_dir / "secret.tar.gz").exists()
 
 
-@pytest.mark.parametrize("steps", range(6))
+@pytest.mark.parametrize("steps", range(2 * len(FOLDERS)))
 def test_interrupted_restore_is_rolled_back(settings, steps):
     """Cut the power after any number of renames: the old data must be back at the next start."""
     save = fill(settings, "original")

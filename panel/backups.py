@@ -25,7 +25,7 @@ from typing import Callable
 from .settings import Settings
 
 MANIFEST = "backup.json"
-FOLDERS = ("userdata", "mods-disabled", "config")
+FOLDERS = ("userdata", "mods", "mods-disabled", "loader", "config")
 SUFFIX = ".tar.gz"
 MARGIN = 1024**3  # leave some room for the game to keep saving
 

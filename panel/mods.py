@@ -1,7 +1,7 @@
 """Installing, listing, switching and removing mods.
 
-Enabled mods live in <userdata>/Mods, which the game reads itself. Disabled mods are parked in a
-directory the game does not look at. Both are on the data volume, so SteamCMD never touches them.
+Enabled mods are linked into the game folder at every start (see loader.py). Disabled mods are parked
+in another directory. Both are on the data volume, so SteamCMD never touches them.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from .loader import Loader, find_loader
 from .settings import Settings
 
 ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2")
@@ -109,7 +110,7 @@ def _find_mods(root: Path) -> list[Path]:
     """Return the outermost folders that hold a ModInfo.xml."""
     found = []
     for base, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d != "__MACOSX")
+        dirs[:] = sorted(d for d in dirs if d not in ("__MACOSX", "BepInEx"))
         if any(f.lower() == MODINFO for f in files):
             found.append(Path(base))
             dirs.clear()
@@ -117,8 +118,9 @@ def _find_mods(root: Path) -> list[Path]:
 
 
 class ModStore:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, loader: Loader):
         self.settings = settings
+        self.loader = loader
         self.lock = asyncio.Lock()
 
     def _builtin_dir(self) -> Path:
@@ -154,7 +156,9 @@ class ModStore:
 
     def fingerprint(self) -> list:
         """Changes whenever the set of mods the game would load changes."""
-        return [[p.name, p.stat().st_mtime_ns] for p in self._folders(self.settings.mods_dir)]
+        # The inode, not the time: mods may write into their own folder while they run.
+        mods = [[p.name, p.stat().st_ino] for p in self._folders(self.settings.mods_dir)]
+        return [mods, self.loader.fingerprint()]
 
     def _locate(self, folder: str) -> tuple[Path, bool]:
         # Matching against real directory entries means the name can never act as a path.
@@ -233,8 +237,14 @@ class ModStore:
 
     def _install_tree(self, staging: Path, stem: str) -> dict:
         _sanitize_tree(staging)
+        loader = find_loader(staging)
+        if loader and not Loader.library(loader):
+            raise ModError(
+                "This archive brings the BepInEx loader for Windows only. Look for a version for "
+                "Linux or for dedicated servers."
+            )
         sources = _find_mods(staging)
-        if not sources:
+        if not sources and not loader:
             raise ModError(
                 "No ModInfo.xml was found in the archive, so it is not a mod the game can load. "
                 "If it contains further archives, unpack it and upload those."
@@ -256,6 +266,8 @@ class ModStore:
                 )
             planned[name.lower()] = (source, name)
         installed, updated = [], []
+        if loader:
+            (updated if self.loader.install(loader) else installed).append("BepInEx mod loader")
         for key, (source, name) in planned.items():
             modinfo = _find_modinfo(source)
             if modinfo and modinfo.name != "ModInfo.xml":
@@ -280,6 +292,5 @@ class ModStore:
                 source = inner
             os.chmod(source, 0o755)
             source.rename(root / name)
-            os.utime(root / name)
             (updated if old else installed).append(name)
         return {"installed": installed, "updated": updated, "skipped": skipped}

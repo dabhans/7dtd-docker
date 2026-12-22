@@ -1,4 +1,5 @@
-# Installs the real game (a 14 GB download) and drives it through the panel. Started by hand.
+# Installs the real game (a 14 GB download) and drives it through the panel, once with the
+# latest version and once with an older one. Started by hand.
 name: Full test with the real game
 on:
   workflow_dispatch:
@@ -6,11 +7,17 @@ permissions:
   contents: read
 jobs:
   full:
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [public, v2.6]
+    env:
+      GAME_BRANCH: ${{ matrix.branch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - run: docker compose up -d --build --quiet-pull
       - run: python3 tests/e2e.py
       - if: always()

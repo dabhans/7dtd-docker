@@ -15,6 +15,7 @@ import time
 
 from .backups import BackupError, BackupStore
 from .config import ConfigError, ServerConfig
+from .loader import Loader
 from .mods import ModStore
 from .settings import APP_ID, Settings
 from .telnet import Console, ConsoleError, parse_players
@@ -27,6 +28,8 @@ POLL_ECHO = re.compile(r"Executing command 'lp' by Telnet")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # The dedicated server has no graphics and says so for every single shader.
 NOISE = re.compile(r"^(?:ERROR|WARNING): Shader ")
+
+COMPLAINT = re.compile(r"Unknown config option|Error parsing configfile")
 
 LOG_LINES = 3000
 CRASH_WINDOW = 1800
@@ -42,11 +45,12 @@ class OperationError(Exception):
 
 
 class Supervisor:
-    def __init__(self, settings: Settings, config: ServerConfig, mods: ModStore, backups: BackupStore):
+    def __init__(self, settings: Settings, config: ServerConfig, mods: ModStore, backups: BackupStore, loader: Loader):
         self.settings = settings
         self.config = config
         self.mods = mods
         self.backups = backups
+        self.loader = loader
         self.console = Console(settings.telnet_port)
         self.state = "stopped"
         self.message = ""
@@ -61,6 +65,7 @@ class Supervisor:
         self._watch: asyncio.Task | None = None
         self._stopping = False
         self._closing = False
+        self._complaint = ""  # what the game itself said about a failed start
         self._crashes: list[float] = []
         self._loaded: str | None = None
         self._polled_at = 0.0
@@ -238,6 +243,7 @@ class Supervisor:
 
     async def _update(self) -> None:
         self.state, self.message = "updating", "Updating SteamCMD and the game server"
+        self.loader.unlink()  # so that SteamCMD never writes into a mod
         command = [
             *self._steamcmd(),
             "+@ShutdownOnFailedCommand", "1", "+@NoPromptForPassword", "1",
@@ -295,7 +301,7 @@ class Supervisor:
     async def _start(self) -> None:
         if not self.installed:
             raise OperationError("The game server is not installed yet. Run an update first.")
-        for note in self.config.prepare():
+        for note in self.config.prepare() + self.loader.link():
             self.emit("panel", note)
         self.state, self.message, self._stopping = "starting", "Loading the world", False
         self._loaded = self.fingerprint()
@@ -305,9 +311,10 @@ class Supervisor:
         ]  # fmt: skip
         self.proc = await asyncio.create_subprocess_exec(
             *command,
+            *self.loader.arguments(),
             f"-configfile={self.settings.config_file}",
             cwd=self.settings.game_dir,
-            env=self._environment(LD_LIBRARY_PATH="."),
+            env=self._environment(LD_LIBRARY_PATH=".", **self.loader.environment()),
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
@@ -316,6 +323,7 @@ class Supervisor:
         )
         self.started_at = time.time()
         self._cpu_sample = None
+        self._complaint = ""
         self._watch = asyncio.create_task(self._supervise(self.proc))
 
     def _on_game_line(self, text: str):
@@ -323,6 +331,8 @@ class Supervisor:
             self.state, self.message = "running", ""
         if match := VERSION.search(text):
             self.version = match[1]
+        if COMPLAINT.search(text):
+            self._complaint = text
         if NOISE.match(text):
             return False
         # Leave out the panel's own polling of the player list, which would drown the log.
@@ -339,6 +349,8 @@ class Supervisor:
         now = time.time()
         self._crashes = [t for t in self._crashes if now - t < CRASH_WINDOW] + [now]
         self.state, self.message = "crashed", f"The game server exited unexpectedly (code {code})."
+        if self._complaint:
+            self.message += f" It said: {self._complaint}"
         if not self.settings.restart_on_crash or self.busy:
             return
         if len(self._crashes) >= MAX_CRASHES:

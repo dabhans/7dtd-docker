@@ -4,17 +4,22 @@ Nothing about the game's settings is hard-coded: the serverconfig.xml that ships
 version provides the names, defaults, descriptions and grouping. The admin's own values are kept
 in a copy on the data volume, which is rebuilt from the shipped file before every start. Settings
 that a game update adds therefore appear by themselves, and settings it removes disappear.
+
+Mods that use the BepInEx loader can add settings of their own. The game refuses to start with a
+setting it does not know, so these are kept in a separate file and only passed on with the loader.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import xml.etree.ElementTree as ET
 from html import unescape
 from xml.sax.saxutils import quoteattr
 
+from .loader import Loader
 from .settings import Settings
 
 TOKEN = re.compile(r"<!--(?P<comment>.*?)-->|<property\s+(?P<attrs>[^>]*?)/>|(?P<newline>\n)", re.S)
@@ -75,8 +80,60 @@ def _kind(default: str) -> str:
 
 
 class ServerConfig:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, loader: Loader):
         self.settings = settings
+        self.loader = loader
+        self._extras_file = settings.config_file.with_name("mod-settings.json")
+
+    def extras(self) -> dict[str, str]:
+        try:
+            data = json.loads(self._extras_file.read_text("utf-8"))
+            return {str(name): str(value) for name, value in data.items()}
+        except (FileNotFoundError, ValueError, AttributeError):
+            return {}
+
+    def _write_extras(self, extras: dict[str, str]) -> None:
+        self._replace(self._extras_file, json.dumps(extras, indent=1, ensure_ascii=False))
+
+    def add_extras(self, text: str) -> list[str]:
+        """Take over <property .../> lines, as printed in the instructions of a mod."""
+        found = {}
+        for token in TOKEN.finditer(text):
+            attrs = _attributes(token["attrs"] or "")
+            if attrs.get("name"):
+                found[attrs["name"]] = attrs.get("value", "")
+        if not found:
+            raise ConfigError('No settings were found. They look like this: <property name="..." value="..."/>')
+        for name, value in found.items():
+            if not re.fullmatch(r"\w{1,100}", name):
+                raise ConfigError(f"{name[:100]!r} is not a valid setting name.")
+            self._check_text(name, value)
+        known = {item["name"] for item in parse_shipped(self._shipped_text() or "")} | set(self._managed())
+        regular = {name: value for name, value in found.items() if name in known}
+        if regular:
+            self.save(regular)
+        self._write_extras(self.extras() | {n: v for n, v in found.items() if n not in known})
+        self._refresh()
+        return list(found)
+
+    def remove_extra(self, name: str) -> None:
+        extras = self.extras()
+        if name not in extras:
+            raise ConfigError(f"There is no added setting called {name!r}.")
+        del extras[name]
+        self._write_extras(extras)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        if text := self._shipped_text():
+            self._write(self._render(text, self._own_values()))
+
+    @staticmethod
+    def _check_text(name: str, value) -> None:
+        if not isinstance(value, str) or len(value) > 4000:
+            raise ConfigError(f"{name} is not valid text.")
+        if any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ConfigError(f"{name} must not contain line breaks or control characters.")
 
     def _managed(self) -> dict[str, str]:
         """Values the container depends on. They are not up for editing."""
@@ -111,7 +168,7 @@ class ServerConfig:
     def describe(self) -> dict:
         text = self._shipped_text()
         if text is None:
-            return {"settings": []}
+            return {"settings": [], "extras_active": False}
         own, managed = self._own_values(), self._managed()
         result = []
         for item in parse_shipped(text):
@@ -132,7 +189,15 @@ class ServerConfig:
             elif listed := re.search(r"Values: ((?:\w+, )+\w+)$", item["description"]):
                 entry["suggestions"] = listed[1].split(", ")
             result.append(entry)
-        return {"settings": result}
+        shipped = {item["name"] for item in result}
+        for name, value in self.extras().items():
+            if name not in shipped:
+                kind = _kind(value)
+                result.append(
+                    {"name": name, "section": "Added for mods", "description": "", "default": value, "type": kind,
+                     "value": value.lower() if kind == "bool" else value, "locked": False, "extra": True}
+                )  # fmt: skip
+        return {"settings": result, "extras_active": self.loader.active}
 
     def _worlds(self) -> list[str]:
         """RWG (generate a new one) and every world that is present, mods included."""
@@ -157,14 +222,14 @@ class ServerConfig:
                 raise ConfigError(f"The game has no setting called {name!r}.")
             if known[name]["locked"]:
                 raise ConfigError(f"{name} is managed by the container.")
-            if not isinstance(value, str) or len(value) > 4000:
-                raise ConfigError(f"{name} is not valid text.")
-            if any(ord(c) < 32 or ord(c) == 127 for c in value):
-                raise ConfigError(f"{name} must not contain line breaks or control characters.")
+            self._check_text(name, value)
             if known[name]["type"] == "bool" and value not in ("true", "false"):
                 raise ConfigError(f"{name} must be true or false.")
             if known[name]["type"] == "int" and not re.fullmatch(r"-?\d{1,9}", value):
                 raise ConfigError(f"{name} must be a whole number.")
+        extras = {name: value for name, value in values.items() if known[name].get("extra")}
+        if extras:
+            self._write_extras(self.extras() | extras)
         self._write(self._render(text, self._own_values() | values))
 
     def prepare(self) -> list[str]:
@@ -174,8 +239,15 @@ class ServerConfig:
             return []
         own = self._own_values()
         known = {item["name"] for item in parse_shipped(text)} | set(self._managed())
-        dropped = sorted(set(own) - known)
         notes = []
+        extras = self.extras()
+        if known & set(extras):  # the game has caught up with the mod
+            extras = {name: value for name, value in extras.items() if name not in known}
+            self._write_extras(extras)
+        unknown = sorted(set(own) - known - set(extras))
+        if unknown and self.loader.active:  # added by hand for a mod
+            self._write_extras(extras | {name: own[name] for name in unknown})
+        dropped = [] if self.loader.active else unknown
         if dropped:
             backup = self.settings.config_file.with_suffix(".xml.old")
             backup.write_bytes(self.settings.config_file.read_bytes())
@@ -202,9 +274,10 @@ class ServerConfig:
             return f"<property name={quoteattr(name)} value={quoteattr(values[name])}/>"
 
         result = TOKEN.sub(fill, text)
+        added = self.extras() if self.loader.active else {}
         missing = "".join(
             f"\t<property name={quoteattr(name)} value={quoteattr(value)}/>\n"
-            for name, value in managed.items()
+            for name, value in (added | managed).items()
             if name not in written
         )
         head, end, tail = result.rpartition("</ServerSettings>")
@@ -218,7 +291,11 @@ class ServerConfig:
         path = self.settings.config_file
         if path.is_file() and path.read_text("utf-8") == text:
             return
-        temporary = path.with_suffix(".xml.new")
+        self._replace(path, text)
+
+    @staticmethod
+    def _replace(path, text: str) -> None:
+        temporary = path.with_name(path.name + ".new")
         with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
             handle.flush()
