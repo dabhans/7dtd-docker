@@ -31,7 +31,7 @@ without EAC too.
 
 Overhaul mods work the same way, but note:
 
-- Start a new world for them, and delete one only together with its world.
+- Start a new world for them. A world made with an overhaul usually does not load without it.
 - Raise `MAX_UPLOAD_MB` or `MAX_UNPACKED_MB` if the archive is refused for its size.
 - If the mod comes with worlds, they appear as suggestions for `GameWorld` in **Settings**.
 - Pin the game with `GAME_BRANCH` (for example `v3.5.0`), so an update does not break the mod.
