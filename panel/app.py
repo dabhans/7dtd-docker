@@ -8,12 +8,14 @@ import json
 import logging
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
 from aiohttp import web
 
+from .backups import SUFFIX, BackupError, BackupStore
 from .config import ConfigError, ServerConfig
 from .mods import ModError, ModStore, archive_stem
 from .security import add_headers, guard
@@ -36,7 +38,7 @@ def fail(message: str, status: int = 400) -> web.Response:
 async def errors(request: web.Request, handler):
     try:
         return await handler(request)
-    except (ModError, ConfigError) as exc:
+    except (ModError, ConfigError, BackupError) as exc:
         return fail(str(exc))
     except ConsoleError as exc:
         return fail(str(exc), 409)
@@ -209,6 +211,8 @@ async def put_config(request):
     values = (await body(request)).get("values")
     if not isinstance(values, dict):
         return fail("values must be an object.")
+    if request.app["supervisor"].state == "restoring":
+        raise Busy("A backup is being restored. Try again when it has finished.")
     request.app["config"].save(values)
     return web.json_response({"ok": True})
 
@@ -229,30 +233,40 @@ async def list_mods(request):
     )
 
 
-@routes.post("/api/mods")
-async def upload_mod(request):
-    """The archive is the raw request body, streamed to disk; its name is in X-Filename."""
-    settings: Settings = request.app["settings"]
-    filename = unquote(request.headers.get("X-Filename", "")).replace("\\", "/").rsplit("/", 1)[-1]
-    if archive_stem(filename) is None:
-        return fail("Unsupported file type. Upload a zip, 7z, rar or tar archive.")
-    too_large = f"The file is larger than the {settings.max_upload // 1024**2} MB limit."
-    if (request.content_length or 0) > settings.max_upload:
-        return fail(too_large, 413)
-    handle, name = tempfile.mkstemp(prefix="upload-", dir=settings.tmp_dir)
+def upload_name(request) -> str:
+    return unquote(request.headers.get("X-Filename", "")).replace("\\", "/").rsplit("/", 1)[-1]
+
+
+@contextlib.asynccontextmanager
+async def received(request, limit: int):
+    """Stream the raw request body to a temporary file, which is gone afterwards."""
+    too_large = f"The file is too large. The limit is {limit // 1024**2} MB."
+    if (request.content_length or 0) > limit:
+        raise web.HTTPBadRequest(text=too_large)
+    handle, name = tempfile.mkstemp(prefix="upload-", dir=request.app["settings"].tmp_dir)
     path, size = Path(name), 0
     try:
         with os.fdopen(handle, "wb") as out:
             async for chunk in request.content.iter_chunked(1024 * 1024):
                 size += len(chunk)
-                if size > settings.max_upload:
-                    return fail(too_large, 413)
+                if size > limit:
+                    raise web.HTTPBadRequest(text=too_large)
                 await asyncio.to_thread(out.write, chunk)
         if not size:
-            return fail("The file is empty.")
-        result = await request.app["mods"].install(path, filename)
+            raise web.HTTPBadRequest(text="The file is empty.")
+        yield path
     finally:
         path.unlink(missing_ok=True)
+
+
+@routes.post("/api/mods")
+async def upload_mod(request):
+    """The archive is the raw request body; its name is in X-Filename."""
+    filename = upload_name(request)
+    if archive_stem(filename) is None:
+        return fail("Unsupported file type. Upload a zip, 7z, rar or tar archive.")
+    async with received(request, request.app["settings"].max_upload) as path:
+        result = await request.app["mods"].install(path, filename)
     changed = ", ".join(result["installed"] + result["updated"])
     request.app["supervisor"].emit("panel", f"Installed from {filename!r}: {changed or 'nothing'}")
     return web.json_response(result)
@@ -268,6 +282,54 @@ async def change_mod(request):
     else:
         await mods.set_enabled(folder, action == "enable")
     request.app["supervisor"].emit("panel", f"Mod {folder!r}: {action}d")
+    return web.json_response({"ok": True})
+
+
+# ---- backups ------------------------------------------------------------------------------------
+
+
+@routes.get("/api/backups")
+async def list_backups(request):
+    return web.json_response({"backups": await asyncio.to_thread(request.app["backups"].list)})
+
+
+@routes.post("/api/backups")
+async def create_backup(request):
+    request.app["supervisor"].request("backup")
+    return web.json_response({"ok": True}, status=202)
+
+
+@routes.post("/api/backups/import")
+async def import_backup(request):
+    filename = upload_name(request)
+    if not filename.endswith(SUFFIX):
+        return fail(f"Choose a {SUFFIX} file that was made on this page.")
+    settings: Settings = request.app["settings"]
+    room = max(0, shutil.disk_usage(settings.data_dir).free - 1024**3)
+    async with received(request, room) as path:
+        name = await asyncio.to_thread(request.app["backups"].add, path, filename)
+    request.app["supervisor"].emit("panel", f"Backup imported: {name}")
+    return web.json_response({"file": name})
+
+
+@routes.get("/api/backups/{name}")
+async def download_backup(request):
+    path = request.app["backups"].find(request.match_info["name"])
+    disposition = f'attachment; filename="{path.name}"'
+    return web.FileResponse(path, headers={"Content-Disposition": disposition, "Content-Type": "application/gzip"})
+
+
+@routes.post("/api/backups/{action:restore|delete}")
+async def change_backup(request):
+    name = text_field(await body(request), "file")
+    backups: BackupStore = request.app["backups"]
+    backups.find(name)
+    if request.match_info["action"] == "restore":
+        request.app["supervisor"].request("restore", name)
+        return web.json_response({"ok": True}, status=202)
+    if request.app["supervisor"].state == "restoring":
+        raise Busy("A backup is being restored. Try again when it has finished.")
+    backups.delete(name)
     return web.json_response({"ok": True})
 
 
@@ -292,7 +354,8 @@ def create_app(settings: Settings, boot: bool = True) -> web.Application:
     app["settings"] = settings
     app["config"] = ServerConfig(settings)
     app["mods"] = ModStore(settings)
-    app["supervisor"] = Supervisor(settings, app["config"], app["mods"])
+    app["backups"] = BackupStore(settings)
+    app["supervisor"] = Supervisor(settings, app["config"], app["mods"], app["backups"])
     app["streams"] = set()
     app["mods"].clear_tmp()
     app.add_routes(routes)

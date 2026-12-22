@@ -151,7 +151,7 @@ async def test_limits(make_client, settings):
     status, result = await upload(client, bomb)
     assert status == 400 and "limit" in result["error"]
     settings.max_upload = 1000
-    assert (await upload(client, b"x" * 5000))[0] == 413
+    assert (await upload(client, b"x" * 5000))[0] == 400
     assert list(settings.tmp_dir.iterdir()) == []
 
 

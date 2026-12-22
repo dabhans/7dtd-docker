@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import contextlib
 import json
 import logging
 import os
@@ -12,7 +13,8 @@ import shutil
 import signal
 import time
 
-from .config import ServerConfig
+from .backups import BackupError, BackupStore
+from .config import ConfigError, ServerConfig
 from .mods import ModStore
 from .settings import APP_ID, Settings
 from .telnet import Console, ConsoleError, parse_players
@@ -22,6 +24,7 @@ log = logging.getLogger("panel")
 READY = re.compile(r"StartGame done|GameServer\.LogOn successful")
 VERSION = re.compile(r"INF Version: (.+?) Compatibility Version")
 POLL_ECHO = re.compile(r"Executing command 'lp' by Telnet")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # The dedicated server has no graphics and says so for every single shader.
 NOISE = re.compile(r"^(?:ERROR|WARNING): Shader ")
 
@@ -34,11 +37,16 @@ class Busy(Exception):
     """Another operation is in progress."""
 
 
+class OperationError(Exception):
+    """An expected failure whose message says it all."""
+
+
 class Supervisor:
-    def __init__(self, settings: Settings, config: ServerConfig, mods: ModStore):
+    def __init__(self, settings: Settings, config: ServerConfig, mods: ModStore, backups: BackupStore):
         self.settings = settings
         self.config = config
         self.mods = mods
+        self.backups = backups
         self.console = Console(settings.telnet_port)
         self.state = "stopped"
         self.message = ""
@@ -51,6 +59,7 @@ class Supervisor:
         self._op: asyncio.Task | None = None
         self._watch: asyncio.Task | None = None
         self._stopping = False
+        self._closing = False
         self._crashes: list[float] = []
         self._loaded: str | None = None
         self._polled_at = 0.0
@@ -82,7 +91,7 @@ class Supervisor:
                 continue  # over-long line, already dropped by the reader
             if not raw:
                 return
-            text = raw.decode("utf-8", "replace").strip("\r\n\0")
+            text = ANSI.sub("", raw.decode("utf-8", "replace")).strip("\r\n\0")
             if on_line is None or on_line(text) is not False:
                 self.emit(source, text)
 
@@ -96,20 +105,21 @@ class Supervisor:
     def busy(self) -> bool:
         return self._op is not None and not self._op.done()
 
-    def request(self, action: str) -> None:
+    def request(self, action: str, *args) -> None:
         """Begin an operation in the background. Only one may run at a time."""
         if self.busy:
             raise Busy(f"The server is busy ({self.state}). Try again when it has finished.")
         self._crashes.clear()
-        self._op = asyncio.create_task(self._guarded(action))
+        self._op = asyncio.create_task(self._guarded(action, *args))
 
-    async def _guarded(self, action: str) -> None:
+    async def _guarded(self, action: str, *args) -> None:
         try:
-            await getattr(self, f"_do_{action}")()
+            await getattr(self, f"_do_{action}")(*args)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            log.exception("%s failed", action)
+            if not isinstance(exc, (OperationError, BackupError, ConfigError)):
+                log.exception("%s failed", action)
             self.emit("panel", f"{action} failed: {exc}")
             self.message = str(exc)
             if not self.running:
@@ -141,18 +151,49 @@ class Supervisor:
         await self._start()
 
     async def _do_update(self) -> None:
+        async with self._offline("updating"):
+            await self._update()
+
+    async def _do_backup(self) -> None:
+        async with self._offline("backing up"), self.mods.lock:
+            settings = {s["name"]: s["value"] for s in self.config.describe()["settings"]}
+            info = {
+                "server_name": settings.get("ServerName", ""),
+                "world": settings.get("GameWorld", ""),
+                "game_version": self.version,
+            }
+            name = await asyncio.to_thread(self.backups.create, info, self._progress("Packing the backup"))
+            self.emit("panel", f"Backup created: {name}")
+
+    async def _do_restore(self, name: str) -> None:
+        async with self._offline("restoring"), self.mods.lock:
+            await asyncio.to_thread(self.backups.restore, name, self._progress("Unpacking the backup"))
+            self.emit("panel", f"Backup restored: {name}")
+
+    def _progress(self, text: str):
+        def report(fraction: float) -> None:
+            self.message = f"{text}, {fraction:.0%}"
+
+        return report
+
+    @contextlib.asynccontextmanager
+    async def _offline(self, state: str):
+        """Stop the game for a while, and start it again afterwards if it was running."""
         was_running = self.running
         await self._stop()
+        self.state, self.message = state, ""
         try:
-            await self._update()
+            yield
         finally:
-            if was_running and self.installed:
+            if was_running and self.installed and not self._closing:
                 await self._start()
-            elif self.state == "updating":
-                self.state = "stopped"
+            elif self.state == state:
+                self.state, self.message = "stopped", ""
 
     async def shutdown(self) -> None:
         """Container stop: end whatever is going on, then save and stop the game."""
+        self._closing = True
+        self.backups.cancelled.set()
         if self.busy:
             self._op.cancel()
             await asyncio.gather(self._op, return_exceptions=True)
@@ -235,9 +276,9 @@ class Supervisor:
                 return
             if disk_full:
                 free = shutil.disk_usage(self.settings.game_dir).free / 1024**3
-                raise RuntimeError(f"There is not enough disk space for the game ({free:.0f} GB free, about 20 GB needed).")
+                raise OperationError(f"There is not enough disk space for the game ({free:.0f} GB free, about 20 GB needed).")
             await asyncio.sleep(3)
-        raise RuntimeError("SteamCMD could not install or update the game server. See the console for details.")
+        raise OperationError("SteamCMD could not install or update the game server. See the console for details.")
 
     # ---- game server ------------------------------------------------------------------------
 
@@ -250,7 +291,7 @@ class Supervisor:
 
     async def _start(self) -> None:
         if not self.installed:
-            raise RuntimeError("The game server is not installed yet. Run an update first.")
+            raise OperationError("The game server is not installed yet. Run an update first.")
         for note in self.config.prepare():
             self.emit("panel", note)
         self.state, self.message, self._stopping = "starting", "Loading the world", False

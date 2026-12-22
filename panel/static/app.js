@@ -2,10 +2,10 @@
 // page as text (never as HTML).
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["console", "players", "mods", "settings"];
+const VIEWS = ["console", "players", "mods", "settings", "backups"];
 const STATE_LABELS = {
   running: "Running", starting: "Starting", stopping: "Stopping", stopped: "Stopped",
-  updating: "Updating", crashed: "Crashed", error: "Error", offline: "Panel unreachable",
+  updating: "Updating", "backing up": "Backing up", restoring: "Restoring", crashed: "Crashed", error: "Error", offline: "Panel unreachable",
 };
 let status = null;
 let view = "";
@@ -61,7 +61,11 @@ function ask({ title, text = "", ok, fields = [] }) {
   });
 }
 
-const bytes = (n) => (n == null ? "–" : n >= 1e9 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.round(n / 1024 ** 2)} MB`);
+function bytes(n) {
+  if (n == null) return "–";
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  return n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.ceil(n / 1024)} KB`;
+}
 
 function duration(seconds) {
   const m = Math.max(0, Math.floor(seconds / 60));
@@ -100,8 +104,14 @@ function showStatus() {
 }
 
 async function refreshStatus() {
+  const before = status?.state;
   try { status = await api("status"); } catch { status = null; }
   showStatus();
+  // A backup or restore just ended: what the pages show may be out of date.
+  if (["backing up", "restoring"].includes(before) && status && status.state !== before) {
+    if (before === "restoring") await loadSettings();
+    if (loaders[view]) await loaders[view]();
+  }
 }
 
 const CONFIRM = {
@@ -293,40 +303,44 @@ $("eac-off").addEventListener("click", attempt(async () => {
   await Promise.all([loadMods(), refreshStatus()]);
 }));
 
-function upload(file) {
+// Sends one file and resolves to the answer, or to null after reporting a failure.
+function upload(file, path, list, busyText) {
   const text = el("span", { textContent: file.name });
   const bar = el("progress", { max: 1, value: 0 });
   const row = el("li", {}, text, bar);
-  $("uploads").append(row);
+  $(list).append(row);
   // fetch() cannot report upload progress, so this uses XMLHttpRequest.
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/mods");
+    xhr.open("POST", path);
     xhr.setRequestHeader("X-Panel-Request", "1");
     xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
     xhr.upload.onprogress = (event) => { bar.value = event.loaded / event.total; };
-    xhr.upload.onload = () => { bar.removeAttribute("value"); text.textContent = `${file.name}: unpacking`; };
+    xhr.upload.onload = () => { bar.removeAttribute("value"); text.textContent = `${file.name}: ${busyText}`; };
     xhr.onloadend = () => {
       row.remove();
       let result = {};
       try { result = JSON.parse(xhr.responseText); } catch { /* handled below */ }
       if (xhr.status !== 200) {
         toast(`${file.name}: ${result.error || "the upload failed."}`, true);
-      } else {
-        const parts = [];
-        if (result.installed.length) parts.push(`installed ${result.installed.join(", ")}`);
-        if (result.updated.length) parts.push(`replaced ${result.updated.join(", ")}`);
-        if (result.skipped.length) parts.push(`skipped ${result.skipped.join(", ")} (already part of the game)`);
-        toast(`${file.name}: ${parts.join("; ")}`);
+        result = null;
       }
-      resolve();
+      resolve(result);
     };
     xhr.send(file);
   });
 }
 
 async function uploadAll(files) {
-  for (const file of files) await upload(file);
+  for (const file of files) {
+    const result = await upload(file, "/api/mods", "uploads", "unpacking");
+    if (!result) continue;
+    const parts = [];
+    if (result.installed.length) parts.push(`installed ${result.installed.join(", ")}`);
+    if (result.updated.length) parts.push(`replaced ${result.updated.join(", ")}`);
+    if (result.skipped.length) parts.push(`skipped ${result.skipped.join(", ")} (already part of the game)`);
+    toast(`${file.name}: ${parts.join("; ")}`);
+  }
   await Promise.all([loadMods(), refreshStatus()]);
 }
 $("mod-files").addEventListener("change", attempt(async (event) => {
@@ -341,6 +355,54 @@ for (const type of ["dragover", "dragleave", "drop"]) {
     if (type === "drop") attempt(uploadAll)([...event.dataTransfer.files]);
   });
 }
+
+// ---- backups ------------------------------------------------------------------------------
+
+function backupRow(backup) {
+  const when = new Date((backup.created ?? backup.modified) * 1000).toLocaleString();
+  const facts = [bytes(backup.size), backup.world && `World ${backup.world}`, backup.game_version && `Game ${backup.game_version}`];
+  return el("li", {},
+    el("div", { className: "what" },
+      el("h3", { textContent: [when, backup.server_name].filter(Boolean).join(" · ") }),
+      el("p", { className: "meta", textContent: facts.filter(Boolean).join(" · ") }),
+      el("p", { className: "meta", textContent: backup.file }),
+      backup.error ? el("p", { className: "problem", textContent: backup.error }) : null),
+    el("div", { className: "do" },
+      el("a", { className: "button", href: `/api/backups/${encodeURIComponent(backup.file)}`, textContent: "Download" }),
+      backup.error ? null : el("button", { type: "button", textContent: "Restore", onclick: attempt(async () => {
+        const text = "This replaces the worlds, players, settings and mods on this server. Create a backup first if you want to keep them. Players are disconnected.";
+        if (!(await ask({ title: `Restore the backup from ${when}?`, text, ok: "Restore" }))) return;
+        await api("backups/restore", { method: "POST", data: { file: backup.file } });
+        await refreshStatus();
+      }) }),
+      el("button", { type: "button", textContent: "Delete", onclick: attempt(async () => {
+        if (!(await ask({ title: `Delete the backup from ${when}?`, text: "This cannot be undone.", ok: "Delete" }))) return;
+        await api("backups/delete", { method: "POST", data: { file: backup.file } });
+        await loadBackups();
+      }) })));
+}
+
+async function loadBackups() {
+  const { backups } = await api("backups");
+  $("backups").replaceChildren(backups.length
+    ? el("ul", { className: "list" }, ...backups.map(backupRow))
+    : el("p", { className: "empty", textContent: "There are no backups yet." }));
+}
+
+$("backup-create").addEventListener("click", attempt(async () => {
+  const text = status?.running ? "The server saves and stops while the backup is made, then starts again. Players are disconnected." : "";
+  if (!(await ask({ title: "Create a backup?", text, ok: "Create backup" }))) return;
+  await api("backups", { method: "POST" });
+  await refreshStatus();
+}));
+$("backup-file").addEventListener("change", attempt(async (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (file && (await upload(file, "/api/backups/import", "backup-uploads", "checking"))) {
+    toast(`${file.name} is imported. Restore it to use it.`);
+    await loadBackups();
+  }
+}));
 
 // ---- settings -----------------------------------------------------------------------------
 
@@ -435,6 +497,7 @@ window.addEventListener("beforeunload", (event) => {
 const loaders = {
   players: loadPlayers,
   mods: loadMods,
+  backups: loadBackups,
   settings: async () => { if (!Object.keys(changedValues()).length) await loadSettings(); },
 };
 

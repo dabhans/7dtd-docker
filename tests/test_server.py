@@ -30,6 +30,7 @@ async def test_lifecycle(make_client):
     client = await make_client(boot=True)
     status = await wait_for(client, "running")
     assert status["version"] == "V 3.5.0 (b16)" and not status["restart_needed"]
+    assert "Waiting for user info...OK" in log_text(client)
     assert "Success! App '294420'" in log_text(client) and "Shader" not in log_text(client)
 
     assert await post(client, "command", command="hello") == (200, {"output": ["You said hello"]})

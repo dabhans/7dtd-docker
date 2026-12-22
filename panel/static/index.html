@@ -26,6 +26,7 @@
     <a href="#players">Players</a>
     <a href="#mods">Mods</a>
     <a href="#settings">Settings</a>
+    <a href="#backups">Backups</a>
   </nav>
 </header>
 
@@ -79,6 +80,19 @@
     </label>
     <ul id="uploads" class="uploads"></ul>
     <div id="mods"></div>
+  </section>
+
+  <section id="view-backups" hidden>
+    <div class="toolbar">
+      <h2>Backups</h2>
+      <button type="button" id="backup-create" class="primary">Create backup</button>
+      <label class="button">Import backup<input type="file" id="backup-file" class="sr" accept=".gz"></label>
+    </div>
+    <p class="muted intro">A backup holds your worlds, players, admin and ban lists, settings and mods. To move to
+      another server, download a backup here, import it in the panel there and restore it. The game's own files
+      are left out, because each server downloads them from Steam.</p>
+    <ul id="backup-uploads" class="uploads"></ul>
+    <div id="backups"></div>
   </section>
 
   <section id="view-settings" hidden>

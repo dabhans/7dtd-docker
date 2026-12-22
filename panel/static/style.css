@@ -31,7 +31,7 @@ header { background: var(--surface); border-bottom: 1px solid var(--line); }
 .state { color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .state::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .state[data-state=running]::before { background: var(--ok); }
-.state:is([data-state=starting], [data-state=stopping], [data-state=updating])::before { background: var(--warn); }
+.state:is([data-state=starting], [data-state=stopping], [data-state=updating], [data-state="backing up"], [data-state=restoring])::before { background: var(--warn); }
 .state:is([data-state=crashed], [data-state=error], [data-state=offline])::before { background: var(--bad); }
 nav { display: flex; gap: 4px; overflow-x: auto; }
 nav a { padding: 10px 12px; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; }
@@ -45,11 +45,14 @@ main { padding-block: 24px 80px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
 .toolbar h2 { margin-right: auto; }
 .muted { color: var(--muted); }
+.intro { max-width: 75ch; margin-bottom: 16px; }
 .empty { padding: 28px 16px; color: var(--muted); text-align: center; border: 1px solid var(--line); border-radius: var(--radius); }
 
 button, input, select { font: inherit; color: inherit; }
-button { padding: 7px 14px; min-height: 38px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
-button:hover:not(:disabled) { border-color: var(--muted); }
+button, .button { padding: 7px 14px; min-height: 38px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+button:hover:not(:disabled), .button:hover { border-color: var(--muted); }
+.button { display: inline-block; color: inherit; text-decoration: none; }
+.button:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button.primary:hover:not(:disabled) { filter: brightness(1.1); }
