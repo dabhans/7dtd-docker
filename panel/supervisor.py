@@ -56,6 +56,7 @@ class Supervisor:
         self.lines: collections.deque = collections.deque(maxlen=LOG_LINES)
         self.subscribers: set[asyncio.Queue] = set()
         self._seq = 0
+        self.finished = 0  # operations so far, which tells the page when to reload its lists
         self._op: asyncio.Task | None = None
         self._watch: asyncio.Task | None = None
         self._stopping = False
@@ -124,6 +125,8 @@ class Supervisor:
             self.message = str(exc)
             if not self.running:
                 self.state = "error"
+        finally:
+            self.finished += 1
 
     async def _do_boot(self) -> None:
         if self.settings.update_on_start or not self.installed:
@@ -426,6 +429,7 @@ class Supervisor:
             "state": self.state,
             "message": self.message,
             "busy": self.busy,
+            "finished": self.finished,
             "running": self.running,
             "installed": self.installed,
             "version": self.version,

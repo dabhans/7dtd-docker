@@ -92,6 +92,9 @@ summary { cursor: pointer; color: var(--muted); padding-block: 6px; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding-top: 8px; }
 .inline-form label { display: grid; gap: 4px; flex: 0 1 340px; }
 
+.inline-form .narrow { flex: 0 1 110px; }
+.group h3 + .inline-form { padding-top: 0; }
+
 .drop { position: relative; display: grid; gap: 4px; justify-items: center; text-align: center; padding: 26px 16px; margin-bottom: 16px; border: 2px dashed var(--line); border-radius: var(--radius); cursor: pointer; }
 .drop span { color: var(--muted); }
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

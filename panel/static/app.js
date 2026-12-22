@@ -2,7 +2,7 @@
 // page as text (never as HTML).
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = ["console", "players", "mods", "settings", "backups"];
+const VIEWS = ["console", "world", "players", "mods", "settings", "backups"];
 const STATE_LABELS = {
   running: "Running", starting: "Starting", stopping: "Stopping", stopped: "Stopped",
   updating: "Updating", "backing up": "Backing up", restoring: "Restoring", crashed: "Crashed", error: "Error", offline: "Panel unreachable",
@@ -104,13 +104,15 @@ function showStatus() {
 }
 
 async function refreshStatus() {
-  const before = status?.state;
+  const { finished: before, state: stateBefore } = status ?? {};
   try { status = await api("status"); } catch { status = null; }
   showStatus();
-  // A backup or restore just ended: what the pages show may be out of date.
-  if (["backing up", "restoring"].includes(before) && status && status.state !== before) {
-    if (before === "restoring") await loadSettings();
+  // An update, backup or restore has ended: what the page shows may be out of date.
+  if (before !== undefined && status && status.finished !== before) {
+    if (view !== "settings") await loaders.settings();
     if (loaders[view]) await loaders[view]();
+  } else if (view === "world" && stateBefore !== undefined && status?.state !== stateBefore) {
+    await loadWorld();
   }
 }
 
@@ -182,6 +184,92 @@ $("command-form").addEventListener("submit", attempt(async (event) => {
   await api("command", { method: "POST", data: { command } });
 }));
 
+// ---- world --------------------------------------------------------------------------------
+
+const run = async (command, quiet = false) => (await api("command", { method: "POST", data: { command, quiet } })).output;
+// The game's console cannot escape quotes, so they are replaced.
+const quoted = (text) => `"${text.replace(/["\x00-\x1f\x7f]/g, "'")}"`;
+
+async function runAndTell(command, message) {
+  const output = await run(command);
+  toast(message || output.join(" ") || "Done.");
+}
+
+const WORLD_ACTIONS = [
+  ["Save world", "saveworld", "The world is saved."],
+  ["Call an airdrop", "spawnairdrop", "An airdrop is on its way."],
+  ["Send a wandering horde", "spawnwandering h", "", "Send a wandering horde?", "Zombies come for the players who are online."],
+  ["Kill all enemies", "killall", "The enemies in loaded areas are gone.", "Kill all enemies?", "This removes every zombie and hostile animal in the loaded parts of the world."],
+];
+$("world-actions").append(...WORLD_ACTIONS.map(([label, command, message, title, text]) =>
+  el("button", { type: "button", textContent: label, onclick: attempt(async () => {
+    if (title && !(await ask({ title, text, ok: label }))) return;
+    await runAndTell(command, message);
+  }) })));
+
+$("say-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  await runAndTell(`say ${quoted($("say").value)}`, "The message was sent.");
+  $("say").value = "";
+}));
+
+async function readTime() {
+  const match = /Day (\d+), (\d+):(\d+)/.exec((await run("gettime", true)).join(" "));
+  if (!match) throw new Error("The game did not tell the time.");
+  $("time-now").textContent = `day ${match[1]}, ${match[2]}:${match[3]}`;
+  return match.slice(1).map(Number);
+}
+async function setTime(day, hour, minute) {
+  await run(`settime ${day} ${hour} ${minute}`);
+  await readTime();
+  toast(`It is now ${$("time-now").textContent}.`);
+}
+// "settime day" and "settime night" would send the world back to day 1 or 2, so this works out
+// the next morning or night from the current day instead.
+const skipTo = (target) => attempt(async () => {
+  const [day, hour] = await readTime();
+  await setTime(hour < target ? day : day + 1, target, 0);
+});
+$("time-morning").addEventListener("click", skipTo(7));
+$("time-night").addEventListener("click", skipTo(22));
+$("time-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  await setTime($("time-day").valueAsNumber, $("time-hour").valueAsNumber, $("time-minute").valueAsNumber);
+}));
+
+$("weather-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  await runAndTell(`weather ${$("weather-kind").value} ${$("weather-value").valueAsNumber}`, "The weather is changing.");
+}));
+$("weather-reset").addEventListener("click", attempt(() => runAndTell("weather defaults", "The weather is back to normal.")));
+
+let rules = new Map();
+function showRule() { $("rule-value").value = rules.get($("rule-name").value) ?? ""; }
+$("rule-name").addEventListener("change", showRule);
+$("rule-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  const name = $("rule-name").value;
+  const value = $("rule-value").value.trim();
+  await runAndTell(`setgamepref ${name} ${/^[\w.-]+$/.test(value) ? value : quoted(value)}`);
+  rules.set(name, value);
+}));
+
+async function loadWorld() {
+  const on = status?.state === "running";
+  $("world-on").hidden = !on;
+  $("world-off").hidden = on;
+  if (!on) return;
+  const [day, hour, minute] = await readTime();
+  $("time-day").value = day;
+  $("time-hour").value = hour;
+  $("time-minute").value = minute;
+  rules = new Map((await run("getgamepref", true)).map((line) => /^GamePref\.(\w+) = ?(.*)$/.exec(line)?.slice(1))
+    // Client-only values, and those that only make sense before the start.
+    .filter((rule) => rule && !/^(UNUSED|Discord|Debug|Web|Server|Connect|Create|Eula|Game(Mode|Name|World|Version|Guid|Save)|World|UserWorld|Language|Player(Name|Auto)|Selection|Favorite|NoGraphics|Terminal|SandboxCode|SandboxPreset|Region|EAC|DynamicSpawner)/.test(rule[0])));
+  $("rule-name").replaceChildren(...[...rules.keys()].map((name) => el("option", { value: name, textContent: name })));
+  showRule();
+}
+
 // ---- players ------------------------------------------------------------------------------
 
 async function banFields(name, player) {
@@ -198,6 +286,22 @@ async function kick(name, player) {
   const reason = el("input", { maxLength: 200 });
   if (!(await ask({ title: `Kick ${name}?`, text: "They can join again right away.", ok: "Kick", fields: [el("label", {}, "Reason", reason)] }))) return;
   await playerAction("kick", { player, reason: reason.value });
+}
+
+async function message(name, player) {
+  const text = el("input", { maxLength: 200, required: true });
+  if (!(await ask({ title: `Message to ${name}`, ok: "Send", fields: [el("label", {}, "Message", text)] }))) return;
+  await runAndTell(`sayplayer ${player} ${quoted(text.value)}`, "The message was sent.");
+}
+
+async function give(name, player) {
+  const item = el("input", { required: true, pattern: "[A-Za-z0-9_:.\\-]+", spellcheck: false, placeholder: "for example drinkJarBoiledWater" });
+  const amount = el("input", { type: "number", min: 1, max: 100000, value: 1, required: true });
+  const quality = el("input", { type: "number", min: 1, max: 6, placeholder: "only for tools, weapons and armor" });
+  const fields = [el("label", {}, "Item name", item), el("label", {}, "Amount", amount), el("label", {}, "Quality", quality)];
+  const text = "The item is dropped in front of the player. To look up a name, type listitems and a part of it in the console.";
+  if (!(await ask({ title: `Give ${name} an item`, text, ok: "Give", fields }))) return;
+  await runAndTell(`give ${player} ${item.value} ${amount.value} ${quality.value}`.trim());
 }
 
 async function makeAdmin(name, player) {
@@ -245,6 +349,8 @@ async function loadPlayers() {
         el("p", { className: "meta", textContent: `Level ${p.level}, health ${p.health}, ${p.zombies} zombie kills, ${p.deaths} deaths, ping ${p.ping} ms` }),
         el("p", { className: "meta", textContent: id })),
       el("div", { className: "do" },
+        el("button", { type: "button", textContent: "Message", onclick: attempt(() => message(p.name, p.entity_id)) }),
+        el("button", { type: "button", textContent: "Give item", onclick: attempt(() => give(p.name, p.entity_id)) }),
         el("button", { type: "button", textContent: "Kick", onclick: attempt(() => kick(p.name, id)) }),
         el("button", { type: "button", textContent: "Ban", onclick: attempt(() => banFields(p.name, id)) }),
         el("button", { type: "button", textContent: "Make admin", onclick: attempt(() => makeAdmin(p.name, id)) })));
@@ -495,6 +601,7 @@ window.addEventListener("beforeunload", (event) => {
 // ---- navigation ---------------------------------------------------------------------------
 
 const loaders = {
+  world: loadWorld,
   players: loadPlayers,
   mods: loadMods,
   backups: loadBackups,
@@ -516,8 +623,10 @@ window.addEventListener("hashchange", navigate);
 await refreshStatus();
 attempt(loadSettings)();
 navigate();
-setInterval(() => {
+function poll() {
   if (document.hidden) return;
-  refreshStatus();
+  refreshStatus().catch(() => {});
   if (view === "players" && !$("dialog").open) loadPlayers().catch(() => {});
-}, 4000);
+}
+setInterval(poll, 4000);
+document.addEventListener("visibilitychange", poll);

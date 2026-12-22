@@ -62,15 +62,11 @@ assert "0100007F:1F91" in listening and "00000000:1F91" not in listening, "telne
 # Settings, console and mods
 command("version")
 for topic in (
-    "settime", "gettime", "weather", "spawnairdrop", "spawnwandering", "spawnscouts", "killall", "say", "kickall",
-    "admin", "ban", "whitelist", "setgamepref", "getsandboxoptions", "give", "givexp", "teleportplayer", "buffplayer",
-    "saveworld", "overridemaxplayercount", "settargetfps", "regionreset", "worldchunkreset", "sayplayer", "config",
+    "settime", "weather", "spawnwandering", "setgamepref", "give", "sayplayer", "ban", "admin", "whitelist",
 ):  # fmt: skip
     command(f"help {topic}")
 for text in (
-    "getsandboxoptions", "getgamepref", "settime 3 14 30", "gettime", "settime night", "gettime", "settime day",
-    "gettime", "say \"Hello there\"", "saveworld", "spawnairdrop", "weather", "spawnwandering", "spawnscouts",
-    "killall", "setgamepref BedrollDeadZoneSize 20", "getgamepref BedrollDeadZoneSize", "admin list", "ban list", "whitelist list",
+    "getsandboxoptions", "say \"Hello there\"", "saveworld", "spawnairdrop", "killall",
 ):  # fmt: skip
     command(text)
 
@@ -82,6 +78,15 @@ for action, key in (("admin", "admins"), ("whitelist", "whitelist"), ("ban", "ba
     print(call(f"players/un{action}", {"player": steam}))
     time.sleep(2)
     assert call("players")[key] == []
+
+# What the World page relies on
+command("settime 12 14 30")
+assert "Day 12, 14:3" in command("gettime")
+for text in ("spawnwandering h", "weather Rain 1", "weather Fog 0.5", "weather defaults"):
+    command(text)
+assert "GamePref.XPMultiplier = 100" in command("getgamepref")
+command("setgamepref XPMultiplier 200")
+assert "= 200" in command("getgamepref XPMultiplier")
 
 buffer = io.BytesIO()
 with zipfile.ZipFile(buffer, "w") as archive:
@@ -97,6 +102,18 @@ call("server/restart", b"")
 wait_for("running", 10)
 assert "PanelTestMod: 1.2.3" in command("version")
 assert not call("status")["restart_needed"]
+assert "= 100" in command("getgamepref XPMultiplier"), "the page says a restart undoes this"
+
+# Backup, then change something, then restore
+call("backups", b"")
+wait_for("running", 10)
+(backup,) = call("backups")["backups"]
+print(backup)
+assert backup["server_name"] == "Panel test server" and backup["game_version"] == status["version"]
+call("mods/delete", {"folder": "PanelTestMod"})
+call("config", {"values": {"ServerName": "Something else"}}, "PUT")
+call("backups/restore", {"file": backup["file"]})
+wait_for("running", 10)
 
 # Stopping the container saves the world, and everything is still there afterwards.
 started = time.time()

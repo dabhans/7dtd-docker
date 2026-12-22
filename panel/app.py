@@ -136,10 +136,12 @@ async def log_stream(request):
     return response
 
 
-async def run_command(supervisor: Supervisor, command: str) -> list[str]:
+async def run_command(supervisor: Supervisor, command: str, quiet: bool = False) -> list[str]:
     command = clean_command(command)
     if not supervisor.running:
         raise ConsoleError("The game server is not running.")
+    if quiet:  # a lookup by the page itself, which nobody wants to read in the log
+        return await supervisor.console.run(command)
     supervisor.emit("command", command)
     output = await supervisor.console.run(command)
     for line in output:
@@ -150,12 +152,13 @@ async def run_command(supervisor: Supervisor, command: str) -> list[str]:
 @routes.post("/api/command")
 async def command(request):
     supervisor: Supervisor = request.app["supervisor"]
-    text = clean_command(text_field(await body(request), "command"))
+    data = await body(request)
+    text = clean_command(text_field(data, "command"))
     if text.split()[0].lower() == "shutdown":
         # Through the supervisor, so that it is not mistaken for a crash and restarted.
         supervisor.request("stop")
         return web.json_response({"output": ["Stopping the server."]})
-    return web.json_response({"output": await run_command(supervisor, text)})
+    return web.json_response({"output": await run_command(supervisor, text, data.get("quiet") is True)})
 
 
 # ---- players ------------------------------------------------------------------------------------

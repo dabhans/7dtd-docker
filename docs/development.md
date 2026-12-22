@@ -9,6 +9,7 @@ processes, so nothing needs access to Docker.
 | `panel/telnet.py` | Client for the game's console on loopback |
 | `panel/config.py` | Reads and writes `serverconfig.xml` |
 | `panel/mods.py` | Unpacks, checks and manages mods |
+| `panel/backups.py` | Creates and restores backups |
 | `panel/security.py` | Checks on every request, in place of a login |
 | `panel/app.py` | HTTP API |
 | `panel/static/` | The web page: plain HTML, CSS and JavaScript, with no build step |

@@ -9,31 +9,47 @@
 | `/data/userdata/Mods` | `data` | Enabled mods |
 | `/data/mods-disabled` | `data` | Disabled mods |
 | `/data/config/serverconfig.xml` | `data` | Your settings |
+| `/data/backups` | `data` | Backups made or imported in the panel |
 | `/server` | `server` | SteamCMD and the game. Can always be downloaded again |
 
 You can edit `serverconfig.xml` by hand. At every start the file is rebuilt from the one that comes
 with the game, with your values filled in. Settings the installed version does not know are removed,
 because the game refuses to start with them. The old file is then kept as `serverconfig.xml.old`.
 
-## Backup
+## Backups
 
-Stop the server first, so that the files belong together:
+**Create backup** on the panel's **Backups** page packs everything that makes the server yours into
+one file: worlds, players, admin and ban lists, settings and mods, enabled or not. The game's own
+files are left out, because every server downloads them from Steam.
+
+The game saves and stops while the backup is made, so that the files belong together, and then starts
+again. Backups are stored in `/data/backups`, on the same disk as your worlds. Download the ones that
+matter and keep them somewhere else. They contain your server password, so do not share them.
+
+### Moving to another server
+
+1. On the old server, create a backup and download it.
+2. Set up this project on the new server and wait until the game is installed.
+3. On the new server, choose **Import backup**, and then **Restore**.
+
+The new server should run the same game version or a newer one. The list shows the version of each
+backup. Ports come from the new server's `.env` and are not part of a backup.
+
+Restoring replaces the worlds, players, settings and mods that are there. If it is interrupted, the
+old data is put back at the next start.
+
+### Without the panel
 
 ```sh
 docker compose stop
 docker run --rm -v 7dtd-docker_data:/data:ro -v "$PWD":/backup debian:stable-slim \
-  tar -czf "/backup/7dtd-$(date +%F).tar.gz" -C /data .
+  tar -czf "/backup/7dtd-$(date +%F).tar.gz" --exclude=./backups --exclude=./tmp -C /data .
 docker compose start
 ```
 
-To restore, with the container stopped:
+This makes a plain copy of the data volume. The panel cannot import it.
 
-```sh
-docker run --rm -v 7dtd-docker_data:/data -v "$PWD":/backup debian:stable-slim \
-  sh -c 'find /data -mindepth 1 -delete && tar -xzf /backup/7dtd-2026-01-31.tar.gz -C /data'
-```
-
-`docker compose down -v` deletes the volumes, and your worlds with them.
+`docker compose down -v` deletes the volumes: your worlds and the backups in them.
 
 ## Folders instead of volumes
 

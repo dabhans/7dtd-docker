@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 path = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("-configfile="))
 config = {p.get("name"): p.get("value") for p in ET.parse(path).getroot()}
 start = time.time()
+clock = [3, 14, 30]
 
 
 def log(text):
@@ -40,6 +41,13 @@ class Telnet(socketserver.StreamRequestHandler):
             elif command == "shutdown" and config["ServerName"] != "deaf":
                 log("saved and stopped")
                 threading.Thread(target=server.shutdown).start()
+            elif command == "gettime":
+                self.reply("Day {}, {:02}:{:02}".format(*clock))
+            elif command.startswith("settime "):
+                clock[:] = map(int, command.split()[1:])
+                self.reply("Set time to 1")
+            elif command == "getgamepref":
+                self.reply("GamePref.XPMultiplier = 100\r\nGamePref.ServerName = x\r\nGamePref.LootTimer = ")
             else:
                 self.reply(f"You said {command}")
 

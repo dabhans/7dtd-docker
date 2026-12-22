@@ -23,6 +23,7 @@
   </div>
   <nav aria-label="Sections">
     <a href="#console">Console</a>
+    <a href="#world">World</a>
     <a href="#players">Players</a>
     <a href="#mods">Mods</a>
     <a href="#settings">Settings</a>
@@ -49,6 +50,61 @@
       <input id="command" autocomplete="off" spellcheck="false" maxlength="1000" placeholder="Type a console command, for example: help">
       <button type="submit" class="primary">Send</button>
     </form>
+  </section>
+
+  <section id="view-world" hidden>
+    <div class="toolbar"><h2>World</h2></div>
+    <p id="world-off" class="empty" hidden>The server has to be running to control the world.</p>
+    <div id="world-on">
+      <div class="group">
+        <h3>Actions</h3>
+        <div class="actions" id="world-actions"></div>
+      </div>
+      <form id="say-form" class="group">
+        <h3>Message to everyone</h3>
+        <div class="inline-form">
+          <label>Message<input id="say" required maxlength="200" autocomplete="off"></label>
+          <button type="submit">Send</button>
+        </div>
+      </form>
+      <form id="time-form" class="group">
+        <h3>Time: <span id="time-now">unknown</span></h3>
+        <div class="inline-form">
+          <label class="narrow">Day<input id="time-day" type="number" min="1" max="100000" required></label>
+          <label class="narrow">Hour<input id="time-hour" type="number" min="0" max="23" required></label>
+          <label class="narrow">Minute<input id="time-minute" type="number" min="0" max="59" required></label>
+          <button type="submit">Set time</button>
+          <button type="button" id="time-morning">Skip to morning</button>
+          <button type="button" id="time-night">Skip to night</button>
+        </div>
+      </form>
+      <form id="weather-form" class="group">
+        <h3>Weather</h3>
+        <div class="inline-form">
+          <label>Kind<select id="weather-kind">
+            <option value="Rain">Rain (0 to 1)</option>
+            <option value="SnowFall">Snowfall (0 to 1)</option>
+            <option value="Clouds">Clouds (0 to 1)</option>
+            <option value="Fog">Fog (density, 0 to 1)</option>
+            <option value="Wind">Wind (0 to 200)</option>
+            <option value="Temp">Temperature (-99 to 101)</option>
+          </select></label>
+          <label class="narrow">Value<input id="weather-value" type="number" step="any" min="-99" max="200" value="1" required></label>
+          <button type="submit">Apply</button>
+          <button type="button" id="weather-reset">Back to normal</button>
+        </div>
+      </form>
+      <form id="rule-form" class="group">
+        <h3>Change a value while the server runs</h3>
+        <p class="muted intro">For trying things out without a restart. The next restart goes back to your settings, and the
+          game only picks some of these up while it runs.</p>
+        <div class="inline-form">
+          <label>Name<select id="rule-name" required></select></label>
+          <label>Value<input id="rule-value" autocomplete="off"></label>
+          <button type="submit">Apply</button>
+        </div>
+      </form>
+    </div>
   </section>
 
   <section id="view-players" hidden>

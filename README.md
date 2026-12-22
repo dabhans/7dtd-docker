@@ -8,6 +8,8 @@ and support for mods.
 - **Web panel.** Start, stop, restart and update the server, use the live console, control the
   world, manage players, change every server setting and install mods.
 - **Mods.** Upload a zip, 7z, rar or tar archive as you downloaded it.
+- **Backups.** Pack worlds, players, settings and mods into one file, and restore it here or on
+  another server.
 - **Locked down.** No root, no Linux capabilities, a read-only system and no access to Docker. Only
   the game ports are meant for the internet.
 
@@ -47,10 +49,11 @@ Port 8090 (TCP) is the panel. Leave it out.
 | Page | What it does |
 | --- | --- |
 | Console | Live server log and a command line for every console command the game has |
-| World | Save, send messages, set the time and weather, call airdrops and hordes, change live values |
-| Players | Kick, ban, make admin, whitelist, and see who has which access |
+| World | Save, message everyone, set the time and weather, call airdrops and hordes, try out values live |
+| Players | Message, give items, kick, ban, make admin, whitelist, and see who has which access |
 | Mods | Upload, switch on and off, and delete mods. See [Mods](docs/mods.md) |
 | Settings | Every setting in the game's `serverconfig.xml`, with the game's own descriptions |
+| Backups | Create, download, import and restore backups. See [Backups](docs/operations.md#backups) |
 
 Changes to settings and mods take effect at the next restart. The panel tells you when one is due.
 

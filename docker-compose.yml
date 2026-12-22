@@ -1,3 +1,5 @@
+name: 7dtd-docker
+
 services:
   7dtd:
     build: .
