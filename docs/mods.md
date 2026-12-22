@@ -32,11 +32,39 @@ without EAC too.
 Overhaul mods work the same way, but note:
 
 - Start a new world for them. A world made with an overhaul usually does not load without it.
+- Have about three times the size of the archive free on the disk while installing it.
 - Raise `MAX_UPLOAD_MB` or `MAX_UNPACKED_MB` if the archive is refused for its size.
 - If the mod comes with worlds, they appear as suggestions for `GameWorld` in **Settings**.
 - Pin the game with `GAME_BRANCH` (for example `v3.5.0`), so an update does not break the mod.
-- Mods that replace files of the game itself, instead of using a mod folder, are not supported.
-  SteamCMD restores those files at every start.
+- Mods that replace files of the game itself, instead of using a mod folder or the BepInEx loader, are
+  not supported. SteamCMD restores those files at every start.
+
+### Mods with the BepInEx loader
+
+Some overhauls contain a `BepInEx` folder and tell you to unpack everything into the game's folder.
+Upload the archive like any other. The panel installs the loader and shows it at the top of the mod
+list. It starts the game with the loader by itself, so ignore the instructions about `run_bepinex.sh`
+and about editing Mono's `config` file. An archive with the loader for Windows only is refused.
+
+Such mods can have settings of their own. Choose **Add mod settings** on the **Settings** page and paste
+the `<property .../>` lines from the mod's instructions. They are passed to the game only while the
+loader is on.
+
+### Undead Legacy
+
+For version 2.7.40, which is made for the game's version 2.6:
+
+1. Create a backup if the server has a world you want to keep.
+2. Set `GAME_BRANCH=v2.6` in `.env` and run `docker compose up -d`. Check on the **Console** page that
+   the game version is 2.6.
+3. Upload `UndeadLegacy_2.7.40.zip` on the **Mods** page, as downloaded, and choose **Turn off Easy
+   Anti-Cheat** there.
+4. On the **Settings** page, enter a new `GameName` so that a new world is made. If you want to change the
+   [mod's own settings](https://ul.subquake.com/servers/setup-and-configuration), add them here.
+5. Restart the server.
+
+Every player needs the `v2.6` branch in Steam (**Properties > Betas**), the same version of Undead Legacy
+and the game started without EAC. Plan for 12 GB of memory or more.
 
 ## Load order
 
@@ -46,7 +74,7 @@ archive before uploading, for example with a leading `1_` or `Z_`.
 ## Without the panel
 
 ```sh
-docker cp ./MyMod 7dtd:/data/userdata/Mods/
+docker cp ./MyMod 7dtd:/data/mods/
 docker compose restart
 ```
 

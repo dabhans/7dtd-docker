@@ -7,7 +7,8 @@ and support for mods.
   the container.
 - **Web panel.** Start, stop, restart and update the server, use the live console, control the
   world, manage players, change every server setting and install mods.
-- **Mods.** Upload a zip, 7z, rar or tar archive as you downloaded it.
+- **Mods.** Upload a zip, 7z, rar or tar archive as you downloaded it. Overhauls that need the BepInEx
+  loader, such as Undead Legacy, work too.
 - **Backups.** Pack worlds, players, settings and mods into one file, and restore it here or on
   another server.
 - **Locked down.** No root, no Linux capabilities, a read-only system and no access to Docker. Only
@@ -20,7 +21,8 @@ and support for mods.
 
 - A 64-bit x86 Linux server with Docker and Docker Compose v2
 - 8 GB of memory, or 12 GB and up for large worlds, many players or overhaul mods
-- 40 GB of free disk space (the game takes 16 GB, and updates need room to work)
+- 40 GB of free disk space (the game takes 16 GB, and updates need room to work), and more for
+  large overhauls
 
 ## Getting started
 
@@ -91,13 +93,13 @@ Set these in `.env`. All of them are optional.
 | `PANEL_ALLOWED_NETWORKS` | private networks | Networks that may use the panel, for example `192.168.1.0/24,172.16.0.0/12` |
 | `GAME_PORT` | `26900` | First game port. Change `GAME_PORT_RANGE` with it |
 | `GAME_PORT_RANGE` | `26900-26902` | The game's UDP ports |
-| `GAME_BRANCH` | `public` | Steam branch, such as `latest_experimental` or `v3.5.0` |
+| `GAME_BRANCH` | `public` | Steam branch, such as `latest_experimental`, `v3.5.0` or `v2.6` |
 | `UPDATE_ON_START` | `true` | Update SteamCMD and the game at every start |
 | `AUTO_START` | `true` | Start the game with the container |
 | `RESTART_ON_CRASH` | `true` | Restart the game after a crash, up to three crashes in 30 minutes |
 | `STOP_TIMEOUT` | `90` | Seconds the game gets to save and stop |
-| `MAX_UPLOAD_MB` | `4096` | Largest mod archive |
-| `MAX_UNPACKED_MB` | `20480` | Largest unpacked size of a mod archive |
+| `MAX_UPLOAD_MB` | `20480` | Largest mod archive |
+| `MAX_UNPACKED_MB` | `40960` | Largest unpacked size of a mod archive |
 | `TZ` | `UTC` | Time zone |
 
 ## More

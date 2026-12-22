@@ -9,6 +9,7 @@ processes, so nothing needs access to Docker.
 | `panel/telnet.py` | Client for the game's console on loopback |
 | `panel/config.py` | Reads and writes `serverconfig.xml` |
 | `panel/mods.py` | Unpacks, checks and manages mods |
+| `panel/loader.py` | Links mods into the game folder and starts the BepInEx loader |
 | `panel/backups.py` | Creates and restores backups |
 | `panel/security.py` | Checks on every request, in place of a login |
 | `panel/app.py` | HTTP API |
@@ -29,4 +30,5 @@ The tests use small stand-ins for SteamCMD and the game, so they take seconds. T
 
 GitHub Actions runs them on every push and starts the hardened image. The workflow *Full test with
 the real game* is started by hand: it installs the game in the container and drives it through the
-panel.
+panel, with the latest version and with V2.6. It also builds a small plugin (`tests/plugin`) and loads it
+through BepInEx.

@@ -6,15 +6,18 @@
 | --- | --- | --- |
 | `/data/userdata/Saves` | `data` | Worlds, player data, `serveradmin.xml` |
 | `/data/userdata/GeneratedWorlds` | `data` | Random worlds |
-| `/data/userdata/Mods` | `data` | Enabled mods |
+| `/data/mods` | `data` | Enabled mods. They are linked into the game folder at every start |
 | `/data/mods-disabled` | `data` | Disabled mods |
+| `/data/loader` | `data` | The BepInEx mod loader, if a mod brought one |
 | `/data/config/serverconfig.xml` | `data` | Your settings |
+| `/data/config/mod-settings.json` | `data` | Settings you added for mods |
 | `/data/backups` | `data` | Backups made or imported in the panel |
 | `/server` | `server` | SteamCMD and the game. Can always be downloaded again |
 
 You can edit `serverconfig.xml` by hand. At every start the file is rebuilt from the one that comes
 with the game, with your values filled in. Settings the installed version does not know are removed,
-because the game refuses to start with them. The old file is then kept as `serverconfig.xml.old`.
+because the game refuses to start with them. While the BepInEx mod loader is on, they are kept, because
+a mod may need them. The old file is then kept as `serverconfig.xml.old`.
 
 ## Backups
 
@@ -23,7 +26,8 @@ one file: worlds, players, admin and ban lists, settings and mods, enabled or no
 files are left out, because every server downloads them from Steam.
 
 The game saves and stops while the backup is made, so that the files belong together, and then starts
-again. Backups are stored in `/data/backups`, on the same disk as your worlds. Download the ones that
+again. Backups are stored in `/data/backups`, on the same disk as your worlds. A large
+overhaul makes every backup several gigabytes bigger. Download the ones that
 matter and keep them somewhere else. They contain your server password, so do not share them.
 
 ### Moving to another server
@@ -75,6 +79,9 @@ See above.
 
 **SteamCMD fails again and again.** Check the free disk space. If that is fine, remove its files and
 let them be downloaded again: `docker compose down && docker volume rm 7dtd-docker_server`.
+
+**The server stops at the start with "Unknown config option".** A setting you added for a mod is not known
+to the installed mods. Remove it at the bottom of the **Settings** page.
 
 **The server crashes after a game update or a new mod.** Disable your mods in the panel, start the
 server, and switch them back on a few at a time.
