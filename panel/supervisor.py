@@ -179,7 +179,7 @@ class Supervisor:
     def _environment(self, **extra: str) -> dict[str, str]:
         # A short, explicit environment: the game and its mods have no business with the rest.
         base = {"HOME": str(self.settings.home_dir), "LANG": "C.UTF-8", "TERM": "dumb"}
-        for key in ("PATH", "TZ", "SYSTEMROOT"):
+        for key in ("PATH", "TZ", "SYSTEMROOT", "SYSTEMDRIVE", "PROGRAMDATA"):  # the last three: Windows
             if key in os.environ:
                 base[key] = os.environ[key]
         return base | extra

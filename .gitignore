@@ -2,3 +2,6 @@
 __pycache__/
 .pytest_cache/
 .venv/
+
+# Windows cache folders that end up here when a program runs without SystemDrive set
+%SystemDrive%/

@@ -83,6 +83,7 @@ class ServerConfig:
         return {
             "ServerPort": str(self.settings.game_port),
             "UserDataFolder": str(self.settings.user_data),
+            "AdminFileName": "serveradmin.xml",
             # Without a password the game only accepts telnet connections from its own machine,
             # which here means from inside the container.
             "TelnetEnabled": "true",

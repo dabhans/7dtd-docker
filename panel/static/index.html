@@ -53,15 +53,16 @@
   <section id="view-players" hidden>
     <div class="toolbar"><h2>Players online</h2></div>
     <div id="players"></div>
-    <details>
-      <summary>Manage someone who is offline</summary>
+    <div class="group">
+      <h3>Someone who is not online</h3>
       <form id="offline-form" class="inline-form">
         <label>Player id<input id="offline-id" required placeholder="Steam_7656… or EOS_…" spellcheck="false"></label>
-        <button type="submit" value="unban">Remove ban</button>
         <button type="submit" value="ban">Ban…</button>
         <button type="submit" value="admin">Make admin</button>
+        <button type="submit" value="whitelist">Add to whitelist</button>
       </form>
-    </details>
+    </div>
+    <div id="access"></div>
   </section>
 
   <section id="view-mods" hidden>

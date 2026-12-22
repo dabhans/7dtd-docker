@@ -198,11 +198,29 @@ async function makeAdmin(name, player) {
 async function playerAction(action, data) {
   const { output } = await api(`players/${action}`, { method: "POST", data });
   toast(output.join(" ") || "The command was sent.");
-  if (view === "players") await loadPlayers();
+  // The game rewrites its access file a moment after the command.
+  setTimeout(() => { if (view === "players") loadPlayers().catch(() => {}); }, 1000);
+}
+
+const LISTS = [
+  ["admins", "Admins", "unadmin", "Remove admin", (e) => `Permission level ${e.level}`],
+  ["whitelist", "Whitelist (when it has entries, only these players and admins can join)", "unwhitelist", "Remove", () => ""],
+  ["bans", "Banned players", "unban", "Remove ban", (e) => [e.until && `Until ${e.until}`, e.reason].filter(Boolean).join(". ")],
+];
+
+function showAccess(data) {
+  $("access").replaceChildren(...LISTS.filter(([key]) => data[key].length).map(([key, title, action, label, about]) =>
+    el("div", { className: "group" }, el("h3", { textContent: title }),
+      el("ul", { className: "list" }, ...data[key].map((entry) => el("li", {},
+        el("div", { className: "what" }, el("strong", { textContent: entry.name || entry.id }),
+          el("p", { className: "meta", textContent: [entry.name && entry.id, about(entry)].filter(Boolean).join(" · ") })),
+        el("button", { type: "button", textContent: label, onclick: attempt(() => playerAction(action, { player: entry.id })) })))))));
 }
 
 async function loadPlayers() {
-  const { players } = await api("players");
+  const data = await api("players");
+  const { players } = data;
+  showAccess(data);
   if (!players.length) {
     const text = status?.state === "running" ? "Nobody is online." : "The server is not running.";
     $("players").replaceChildren(el("p", { className: "empty", textContent: text }));
@@ -229,7 +247,7 @@ $("offline-form").addEventListener("submit", attempt(async (event) => {
   const action = event.submitter?.value;
   if (action === "ban") await banFields(player, player);
   else if (action === "admin") await makeAdmin(player, player);
-  else await playerAction("unban", { player });
+  else await playerAction("whitelist", { player });
 }));
 
 // ---- mods ---------------------------------------------------------------------------------
@@ -347,8 +365,16 @@ function settingRow(setting) {
   const id = `setting-${setting.name}`;
   let input;
   if (setting.type === "bool") input = el("input", { type: "checkbox", id, checked: setting.value === "true" });
-  else if (setting.type === "int") input = el("input", { type: "number", step: 1, id, value: setting.value });
+  else if (setting.options) {
+    input = el("select", { id }, ...setting.options.map((o) => el("option", { value: o.value, textContent: `${o.value}: ${o.label}` })));
+    input.value = setting.value;
+  } else if (setting.type === "int") input = el("input", { type: "number", step: 1, id, value: setting.value });
   else input = el("input", { type: "text", id, value: setting.value, spellcheck: false, autocomplete: "off" });
+  let list = null;
+  if (setting.suggestions) {
+    list = el("datalist", { id: `${id}-list` }, ...setting.suggestions.map((value) => el("option", { value })));
+    input.setAttribute("list", list.id);
+  }
   if (setting.locked) input.disabled = true;
   else controls.set(setting.name, input);
   const note = setting.locked ? "Managed by the container." : setting.value !== setting.default ? `Default: ${setting.default || "empty"}` : "";
@@ -356,7 +382,7 @@ function settingRow(setting) {
     el("div", {},
       el("label", { htmlFor: id, textContent: setting.name }),
       el("p", { textContent: [setting.description, note].filter(Boolean).join(" ") })),
-    input);
+    input, list ?? "");
 }
 
 async function loadSettings() {
