@@ -80,8 +80,9 @@ See above.
 **SteamCMD fails again and again.** Check the free disk space. If that is fine, remove its files and
 let them be downloaded again: `docker compose down && docker volume rm 7dtd-docker_server`.
 
-**The server stops at the start with "Unknown config option".** A setting you added for a mod is not known
-to the installed mods. Remove it at the bottom of the **Settings** page.
+**The server crashes while loading after you added mod settings.** The game crashes without a message when
+no installed mod knows a setting. Remove the ones you added at the bottom of the **Settings** page, and
+check that the mod and the loader are enabled.
 
 **The server crashes after a game update or a new mod.** Disable your mods in the panel, start the
 server, and switch them back on a few at a time.

@@ -119,7 +119,8 @@ for name in ("UnityEngine.dll", "UnityEngine.CoreModule.dll"):
     (work / "Managed" / name).rename(libs / name)
 with urllib.request.urlopen(RELEASES + "BepInEx/releases/download/v5.4.23.5/BepInEx_linux_x64_5.4.23.5.zip") as reply:
     bepinex = zipfile.ZipFile(io.BytesIO(reply.read()))
-(libs / "BepInEx.dll").write_bytes(bepinex.read("BepInEx/core/BepInEx.dll"))
+for name in ("BepInEx.dll", "0Harmony.dll"):
+    (libs / name).write_bytes(bepinex.read(f"BepInEx/core/{name}"))
 build = ["dotnet", "build", "-c", "Release", "-o", str(work / "out"), f"-p:Libs={libs}", "tests/plugin"]
 subprocess.run(build, check=True)
 finder = "BepInEx.MultiFolderLoader"
@@ -133,7 +134,11 @@ with zipfile.ZipFile(buffer, "w") as archive:
     archive.writestr("doorstop_libs/libdoorstop_x64.so", bepinex.read("libdoorstop.so"))
     archive.writestr("doorstop_config.ini", "[MultiFolderLoader]\nbaseDir = Mods/\n")
     archive.writestr(f"BepInEx/patchers/{finder}.dll", finder_dll)
-    archive.writestr("Mods/Overhaul/ModInfo.xml", '<xml><Name value="Overhaul"/><Version value="9.9.9"/></xml>')
+    archive.writestr(
+        "Mods/Overhaul/ModInfo.xml",
+        '<?xml version="1.0" encoding="UTF-8" ?>\n<xml>\n<Version value="9.9.9"/><Name value="Overhaul"/>'
+        '<DisplayName value="Overhaul - Core Module"/><Author value="x"/><Website value="http://localhost"/>\n</xml>',
+    )
     archive.write(work / "out" / "PanelPlugin.dll", "Mods/Overhaul/plugins/PanelPlugin.dll")
 print(call("mods", buffer.getvalue(), headers={"X-Filename": "Overhaul.zip"}))
 
@@ -144,9 +149,10 @@ def log_since_start():
 
 def mods_in_use():
     version, log = command("version"), log_since_start()
-    print(*[line[:250] for line in log.splitlines() if "BepInEx" in line or "PanelPlugin" in line], sep="\n")
+    print(*[line[:250] for line in log.splitlines() if any(word in line for word in ("BepInEx", "PanelPlugin", "Overhaul"))], sep="\n")
     assert "Overhaul: 9.9.9" in version
     assert "PanelPlugin started from /server/7dtd/Mods/Overhaul/plugins/PanelPlugin.dll" in log
+    assert "PanelPlugin patched: yes" in log
 
 
 call("server/restart", b"")

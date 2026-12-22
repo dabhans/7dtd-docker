@@ -29,8 +29,6 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # The dedicated server has no graphics and says so for every single shader.
 NOISE = re.compile(r"^(?:ERROR|WARNING): Shader ")
 
-COMPLAINT = re.compile(r"Unknown config option|Error parsing configfile")
-
 LOG_LINES = 3000
 CRASH_WINDOW = 1800
 MAX_CRASHES = 3
@@ -65,7 +63,6 @@ class Supervisor:
         self._watch: asyncio.Task | None = None
         self._stopping = False
         self._closing = False
-        self._complaint = ""  # what the game itself said about a failed start
         self._crashes: list[float] = []
         self._loaded: str | None = None
         self._polled_at = 0.0
@@ -323,7 +320,6 @@ class Supervisor:
         )
         self.started_at = time.time()
         self._cpu_sample = None
-        self._complaint = ""
         self._watch = asyncio.create_task(self._supervise(self.proc))
 
     def _on_game_line(self, text: str):
@@ -331,8 +327,6 @@ class Supervisor:
             self.state, self.message = "running", ""
         if match := VERSION.search(text):
             self.version = match[1]
-        if COMPLAINT.search(text):
-            self._complaint = text
         if NOISE.match(text):
             return False
         # Leave out the panel's own polling of the player list, which would drown the log.
@@ -348,9 +342,14 @@ class Supervisor:
         self.emit("panel", f"The game server exited on its own (code {code}).")
         now = time.time()
         self._crashes = [t for t in self._crashes if now - t < CRASH_WINDOW] + [now]
+        loading = self.state == "starting"
         self.state, self.message = "crashed", f"The game server exited unexpectedly (code {code})."
-        if self._complaint:
-            self.message += f" It said: {self._complaint}"
+        if loading and self.loader.active and (extras := self.config.extras()):
+            # The game does not say so itself: it just crashes on a setting it does not know.
+            self.message += (
+                f" The settings added for mods may be the cause, if none of your mods knows them: {', '.join(extras)}."
+            )
+            self.emit("panel", self.message)
         if not self.settings.restart_on_crash or self.busy:
             return
         if len(self._crashes) >= MAX_CRASHES:

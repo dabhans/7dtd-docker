@@ -140,11 +140,10 @@ async def test_the_game_gets_the_loader_and_the_mods(make_client, settings):
 async def test_the_reason_for_a_failed_start_is_shown(make_client, settings):
     settings.restart_on_crash = False
     client = await make_client()
-    client.app["config"].prepare()
-    text = settings.config_file.read_text()
-    # As if the loader were active but the mod that knows the setting were gone.
-    client.app["config"].prepare = lambda: []
-    settings.config_file.write_text(text.replace("</ServerSettings>", '<property name="ModOnly" value="1"/></ServerSettings>'))
+    await upload(client, make_zip({"libdoorstop.so": b""} | {k: v for k, v in UL_LIKE.items() if ".so" not in k}))
+    await post(client, "config/extra/add", text='<property name="NoModKnowsThis" value="1"/>')
     await post(client, "server/start")
-    status = await wait_for(client, "crashed")
-    assert "Unknown config option: ModOnly" in status["message"]
+    assert "NoModKnowsThis" in (await wait_for(client, "crashed"))["message"]
+    await post(client, "config/extra/remove", name="NoModKnowsThis")
+    await post(client, "server/start")
+    await wait_for(client, "running")

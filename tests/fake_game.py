@@ -61,9 +61,8 @@ class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
-if "ModOnly" in config and not os.environ.get("DOORSTOP_ENABLED"):
-    print("Unknown config option: ModOnly", flush=True)
-    sys.exit(1)
+if "NoModKnowsThis" in config or ("ModOnly" in config and not os.environ.get("DOORSTOP_ENABLED")):
+    sys.exit(139)  # the real game crashes on unknown settings, without a word
 print("ERROR: Shader Sprites/Mask shader is not supported on this GPU", flush=True)
 log("Version: V 3.5.0 (b16) Compatibility Version: V 3.5.0, Build: LinuxServer 64 Bit")
 if config["ServerName"] == "crash":

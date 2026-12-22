@@ -21,4 +21,4 @@ jobs:
       - run: docker compose up -d --build --quiet-pull
       - run: python3 tests/e2e.py
       - if: always()
-        run: docker compose logs --no-log-prefix 2>&1 | grep -vE 'Update state|memorysetup' | cut -c1-250 | tail -400
+        run: docker compose logs --no-log-prefix 2>&1 | grep -vE 'Update state|memorysetup|^\[game\] [0-9]+\. ' | cut -c1-250 | tail -1200
