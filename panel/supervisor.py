@@ -345,7 +345,7 @@ class Supervisor:
         loading = self.state == "starting"
         self.state, self.message = "crashed", f"The game server exited unexpectedly (code {code})."
         if loading and self.loader.active and (extras := self.config.extras()):
-            # The game does not say so itself: it just crashes on a setting it does not know.
+            # The game crashes on a setting it does not know. V2.6 does so without a word in the log.
             self.message += (
                 f" The settings added for mods may be the cause, if none of your mods knows them: {', '.join(extras)}."
             )
