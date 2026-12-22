@@ -203,10 +203,11 @@ class Supervisor:
             "+app_update", APP_ID, "-beta", self.settings.branch, "validate",
             "+quit",
         ]  # fmt: skip
-        success = False
+        success = disk_full = False
 
         def on_line(text: str):
-            nonlocal success
+            nonlocal success, disk_full
+            disk_full = disk_full or "state is 0x202" in text  # Steam's only hint
             if f"Success! App '{APP_ID}'" in text:
                 success = True
             if progress := re.search(r"Update state \(0x\w+\) (.+?), progress: ([\d.]+)", text):
@@ -232,6 +233,9 @@ class Supervisor:
                 self.message = ""
                 self.emit("panel", f"The game server is up to date (build {self.build_id or 'unknown'}).")
                 return
+            if disk_full:
+                free = shutil.disk_usage(self.settings.game_dir).free / 1024**3
+                raise RuntimeError(f"There is not enough disk space for the game ({free:.0f} GB free, about 20 GB needed).")
             await asyncio.sleep(3)
         raise RuntimeError("SteamCMD could not install or update the game server. See the console for details.")
 

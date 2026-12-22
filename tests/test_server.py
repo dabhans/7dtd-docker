@@ -101,6 +101,15 @@ async def test_failed_update_still_starts_an_installed_server(make_client, setti
     assert "Update failed" in log_text(client)
 
 
+async def test_full_disk_is_explained(make_client, settings):
+    message = "Error! App '294420' state is 0x202 after update job."
+    settings.steamcmd_command = [settings.game_command[0], "-c", f"print({message!r})"]
+    client = await make_client()
+    await post(client, "server/update")
+    status = await wait_for(client, "error")
+    assert "not enough disk space" in status["message"] and "attempt 2" not in log_text(client)
+
+
 async def test_log_stream(make_client):
     client = await make_client()
     supervisor = client.app["supervisor"]

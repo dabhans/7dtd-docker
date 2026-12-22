@@ -15,8 +15,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: sudo apt-get update -q && sudo apt-get install -yq libarchive-tools p7zip-full
-      - run: pip install -q --require-hashes -r requirements.txt && pip install -q pytest==9.2.0 pytest-aiohttp==1.1.1
-      - run: pytest -q
+      - run: pip install -q --require-hashes -r requirements.txt && pip install -q pytest==9.2.0 pytest-aiohttp==1.1.1 pytest-xdist
+      - run: pytest -q -n 4
       - run: node --check --input-type=module < panel/static/app.js
   image:
     runs-on: ubuntu-24.04
@@ -35,10 +35,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://127.0.0.1:18090/)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18090/)" = 200
       - name: SteamCMD runs in the container
+        # Only as far as logging in: this runner has no room for the game.
         run: |
-          for i in $(seq 100); do docker logs panel 2>&1 | grep -qE '\[steam\].*(downloading|verifying|reconfiguring|preallocating)' && break; sleep 2; done
-          docker logs panel 2>&1 | tail -20
-          docker logs panel 2>&1 | grep -qE '\[steam\].*(downloading|verifying|reconfiguring|preallocating)'
+          for i in $(seq 60); do docker logs panel 2>&1 | grep -q 'Waiting for user info...OK' && exit 0; sleep 2; done
+          docker logs panel 2>&1 | tail -30; exit 1
       - name: Stop cleanly
         run: |
           time docker stop -t 30 panel

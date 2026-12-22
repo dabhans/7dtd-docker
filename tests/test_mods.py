@@ -1,5 +1,7 @@
 import io
 import os
+import shutil
+import subprocess
 import tarfile
 import zipfile
 
@@ -81,6 +83,20 @@ async def test_layouts(make_client, settings):
         tar.addfile(info, io.BytesIO(content))
     assert (await upload(client, buffer.getvalue(), "t.tar.gz"))[0] == 200
     assert set(await installed(client)) == {"Flat Mod-1.0", "A", "B", "T"}
+
+
+@pytest.mark.skipif(not (shutil.which("7z") or os.name == "nt"), reason="needs a program that writes 7z")
+async def test_7z(make_client, settings, tmp_path):
+    (tmp_path / "Seven").mkdir()
+    (tmp_path / "Seven" / "ModInfo.xml").write_text(MODINFO.format("Seven"))
+    if os.name == "nt":
+        create = [settings.bsdtar, "-a", "-cf", "seven.7z", "Seven"]
+    else:
+        create = ["7z", "a", "seven.7z", "Seven"]
+    subprocess.run(create, cwd=tmp_path, check=True, stdout=subprocess.DEVNULL)
+    client = await make_client()
+    status, result = await upload(client, (tmp_path / "seven.7z").read_bytes(), "seven.7z")
+    assert (status, result["installed"]) == (200, ["Seven"]), result
 
 
 async def test_bad_archives(make_client, settings):
