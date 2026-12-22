@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<ServerSettings>
+	<!-- GENERAL SERVER SETTINGS -->
+
+	<!-- Server representation -->
+	<property name="ServerName"						value="My Game Host"/>			<!-- Whatever you want the name of the server to be. -->
+	<property name="ServerPassword"					value=""/>						<!-- Password to gain entry to the server -->
+	<property name="ServerPort"						value="26900"/>					<!-- Port you want the server to listen on. -->
+	<property name="ServerMaxPlayerCount"			value="8"/>						<!-- Maximum Concurrent Players -->
+	<property name="TelnetEnabled"					value="true"/>					<!-- Enable/Disable the telnet -->
+	<property name="TelnetPort"						value="8081"/>
+	<property name="TelnetPassword"					value=""/>
+	<property name="EACEnabled"						value="true"/>					<!-- Enables/Disables EasyAntiCheat -->
+	<property name="Region"							value="NorthAmericaEast"/>		<!-- The region this server is in. Values: NorthAmericaEast, Europe, Asia -->
+
+	<!-- GAMEPLAY -->
+
+	<!-- World -->
+	<property name="GameWorld"						value="Navezgane"/>				<!-- "RWG" or any world name. -->
+	<property name="PlayerKillingMode"				value="3"/>						<!-- Player Killing Settings (0 = No Killing, 1 = Kill Allies Only, 2 = Kill Strangers Only, 3 = Kill Everyone) -->
+	<property name="LandClaimDecayMode"				value="0"/>						<!-- Controls how claims decay. 0=Slow (Linear) , 1=Fast (Exponential), 2=None (Full protection until claim is expired). -->
+	<!-- <property name="UserDataFolder"			value="absolute path" /> -->	<!-- Use this to override where the server stores all user data. -->
+</ServerSettings>

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7 Days to Die server</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="identity">
+      <h1 id="server-name">7 Days to Die</h1>
+      <p id="state" class="state" data-state="stopped" role="status"><span id="state-text">Connecting</span></p>
+    </div>
+    <div class="actions">
+      <button type="button" data-action="start" class="primary" hidden>Start</button>
+      <button type="button" data-action="restart" hidden>Restart</button>
+      <button type="button" data-action="stop" hidden>Stop</button>
+      <button type="button" data-action="update" hidden>Update game</button>
+    </div>
+  </div>
+  <nav aria-label="Sections">
+    <a href="#console">Console</a>
+    <a href="#players">Players</a>
+    <a href="#mods">Mods</a>
+    <a href="#settings">Settings</a>
+  </nav>
+</header>
+
+<div id="restart-banner" class="banner" hidden>
+  <span>Settings or mods have changed. Restart the server to apply them.</span>
+  <button type="button" data-action="restart">Restart now</button>
+</div>
+
+<main>
+  <section id="view-console" hidden>
+    <dl id="facts" class="facts"></dl>
+    <div class="toolbar">
+      <h2>Console</h2>
+      <label class="check"><input type="checkbox" id="follow" checked> Follow new lines</label>
+      <input type="search" id="log-filter" placeholder="Filter lines" aria-label="Filter lines">
+    </div>
+    <div id="log" class="log" tabindex="0" role="log" aria-label="Server console" aria-live="off"></div>
+    <form id="command-form" class="command">
+      <label for="command" class="sr">Command</label>
+      <input id="command" autocomplete="off" spellcheck="false" maxlength="1000" placeholder="Type a console command, for example: help">
+      <button type="submit" class="primary">Send</button>
+    </form>
+  </section>
+
+  <section id="view-players" hidden>
+    <div class="toolbar"><h2>Players online</h2></div>
+    <div id="players"></div>
+    <details>
+      <summary>Manage someone who is offline</summary>
+      <form id="offline-form" class="inline-form">
+        <label>Player id<input id="offline-id" required placeholder="Steam_7656… or EOS_…" spellcheck="false"></label>
+        <button type="submit" value="unban">Remove ban</button>
+        <button type="submit" value="ban">Ban…</button>
+        <button type="submit" value="admin">Make admin</button>
+      </form>
+    </details>
+  </section>
+
+  <section id="view-mods" hidden>
+    <div class="toolbar"><h2>Mods</h2></div>
+    <div id="eac-note" class="note" hidden>
+      <span>Some enabled mods contain code (DLL files). Easy Anti-Cheat blocks players who run such mods, so
+      turn it off if players need these mods installed too.</span>
+      <button type="button" id="eac-off">Turn off Easy Anti-Cheat</button>
+    </div>
+    <label id="drop" class="drop">
+      <input type="file" id="mod-files" multiple accept=".zip,.7z,.rar,.tar,.gz,.tgz,.xz,.bz2">
+      <strong>Choose mod archives or drop them here</strong>
+      <span>zip, 7z, rar or tar, as downloaded. An installed mod with the same folder name is replaced.</span>
+    </label>
+    <ul id="uploads" class="uploads"></ul>
+    <div id="mods"></div>
+  </section>
+
+  <section id="view-settings" hidden>
+    <form id="config-form">
+      <div class="toolbar">
+        <h2>Server settings</h2>
+        <input type="search" id="config-filter" placeholder="Find a setting" aria-label="Find a setting">
+      </div>
+      <div id="config"></div>
+      <div class="savebar" id="savebar" hidden>
+        <span id="save-count"></span>
+        <button type="button" id="config-reset">Discard</button>
+        <button type="submit" class="primary">Save changes</button>
+      </div>
+    </form>
+  </section>
+</main>
+
+<dialog id="dialog">
+  <form method="dialog">
+    <h2 id="dialog-title"></h2>
+    <p id="dialog-text"></p>
+    <div id="dialog-fields"></div>
+    <div class="dialog-actions">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button value="ok" id="dialog-ok" class="primary">OK</button>
+    </div>
+  </form>
+</dialog>
+<div id="toasts" class="toasts" role="alert"></div>
+<noscript>The admin panel needs JavaScript.</noscript>
+<script src="/static/app.js" type="module"></script>
+</body>
+</html>

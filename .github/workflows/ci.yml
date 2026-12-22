@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: sudo apt-get update -q && sudo apt-get install -yq libarchive-tools p7zip-full
+      - run: pip install -q --require-hashes -r requirements.txt && pip install -q pytest==9.2.0 pytest-aiohttp==1.1.1
+      - run: pytest -q
+      - run: node --check --input-type=module < panel/static/app.js
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build -q
+      - name: Start the hardened container without the game
+        run: |
+          docker compose run -d --name panel -p 127.0.0.1:18090:8090 -e AUTO_START=false 7dtd
+          for i in $(seq 30); do curl -fs http://127.0.0.1:18090/healthz && break; sleep 1; done
+          test "$(docker exec panel id -u)" = 1000
+          docker exec panel grep -E 'CapEff:\s+0+$' /proc/1/status
+          docker exec panel grep -E 'NoNewPrivs:\s+1' /proc/1/status
+          ! docker exec panel touch /app/x
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://127.0.0.1:18090/)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18090/)" = 200
+      - name: SteamCMD runs in the container
+        run: |
+          for i in $(seq 100); do docker logs panel 2>&1 | grep -qE '\[steam\].*(downloading|verifying|reconfiguring|preallocating)' && break; sleep 2; done
+          docker logs panel 2>&1 | tail -20
+          docker logs panel 2>&1 | grep -qE '\[steam\].*(downloading|verifying|reconfiguring|preallocating)'
+      - name: Stop cleanly
+        run: |
+          time docker stop -t 30 panel
+          test "$(docker inspect -f '{{.State.ExitCode}}' panel)" = 0
+      - if: always()
+        run: docker logs panel 2>&1 | tail -40

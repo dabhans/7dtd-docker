@@ -1,0 +1,46 @@
+services:
+  7dtd:
+    build: .
+    platform: linux/amd64
+    image: 7dtd-docker
+    container_name: 7dtd
+    restart: unless-stopped
+    # Time for the world to be saved. Keep it above STOP_TIMEOUT.
+    stop_grace_period: 2m
+    environment:
+      TZ: ${TZ:-UTC}
+      GAME_BRANCH: ${GAME_BRANCH:-public}
+      GAME_PORT: ${GAME_PORT:-26900}
+      UPDATE_ON_START: ${UPDATE_ON_START:-true}
+      AUTO_START: ${AUTO_START:-true}
+      RESTART_ON_CRASH: ${RESTART_ON_CRASH:-true}
+      STOP_TIMEOUT: ${STOP_TIMEOUT:-90}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-4096}
+      MAX_UNPACKED_MB: ${MAX_UNPACKED_MB:-20480}
+      PANEL_ALLOWED_HOSTS: ${PANEL_ALLOWED_HOSTS:-}
+      PANEL_ALLOWED_NETWORKS: ${PANEL_ALLOWED_NETWORKS:-}
+    ports:
+      # Game ports: forward these (and only these) in your router.
+      - "${GAME_PORT:-26900}:${GAME_PORT:-26900}/tcp"
+      - "${GAME_PORT_RANGE:-26900-26902}:${GAME_PORT_RANGE:-26900-26902}/udp"
+      # Admin panel: it has no login. Never forward this port.
+      - "${PANEL_BIND_IP:-0.0.0.0}:${PANEL_PORT:-8090}:8090/tcp"
+    volumes:
+      - data:/data # worlds, settings and mods: back this up
+      - server:/server # SteamCMD and the game files: can always be downloaded again
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 2048
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+
+volumes:
+  data:
+  server:

@@ -1,0 +1,434 @@
+// Everything shown here can contain text from players and mods, so it is only ever added to the
+// page as text (never as HTML).
+
+const $ = (id) => document.getElementById(id);
+const VIEWS = ["console", "players", "mods", "settings"];
+const STATE_LABELS = {
+  running: "Running", starting: "Starting", stopping: "Stopping", stopped: "Stopped",
+  updating: "Updating", crashed: "Crashed", error: "Error", offline: "Panel unreachable",
+};
+let status = null;
+let view = "";
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== ""));
+  return node;
+}
+
+function toast(text, bad = false) {
+  const node = el("div", { className: bad ? "toast bad" : "toast", textContent: text });
+  $("toasts").append(node);
+  setTimeout(() => node.remove(), bad ? 10000 : 4000);
+}
+
+async function api(path, { method = "GET", data } = {}) {
+  const headers = { "X-Panel-Request": "1" };
+  if (data !== undefined) headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetch(`/api/${path}`, { method, headers, body: data && JSON.stringify(data) });
+  } catch {
+    throw new Error("The panel cannot be reached.");
+  }
+  const text = await response.text();
+  let result = {};
+  try { result = JSON.parse(text); } catch { result = { error: text }; }
+  if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
+  return result;
+}
+
+// Runs an action from a click or submit, and reports a failure instead of losing it.
+const attempt = (action) => async (event) => {
+  try { await action(event); } catch (error) { toast(error.message, true); }
+};
+
+function ask({ title, text = "", ok, fields = [] }) {
+  const dialog = $("dialog");
+  $("dialog-title").textContent = title;
+  $("dialog-text").textContent = text;
+  $("dialog-ok").textContent = ok;
+  $("dialog-fields").replaceChildren(...fields);
+  dialog.returnValue = "cancel";
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
+  });
+}
+
+const bytes = (n) => (n == null ? "–" : n >= 1e9 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.round(n / 1024 ** 2)} MB`);
+
+function duration(seconds) {
+  const m = Math.max(0, Math.floor(seconds / 60));
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h ${m % 60} min`;
+  return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`;
+}
+
+// ---- status -------------------------------------------------------------------------------
+
+function showStatus() {
+  const state = status?.state ?? "offline";
+  $("state").dataset.state = state;
+  $("state-text").textContent = STATE_LABELS[state] + (status?.message ? `. ${status.message}` : "");
+  const running = status?.running ?? false;
+  const busy = status?.busy ?? true;
+  for (const button of document.querySelectorAll("[data-action]")) {
+    const action = button.dataset.action;
+    button.disabled = busy;
+    if (action === "start") button.hidden = !status || running || !status.installed;
+    else if (action === "update") button.hidden = !status;
+    else button.hidden = !status || !running;
+  }
+  $("restart-banner").hidden = !status?.restart_needed;
+  if (!status) return;
+  const facts = [
+    ["Game version", status.version || "–"],
+    ["Steam build", status.build ? `${status.build} (${status.branch})` : "–"],
+    ["Uptime", running && status.started_at ? duration(Date.now() / 1000 - status.started_at) : "–"],
+    ["Processor", status.usage.cpu == null ? "–" : `${status.usage.cpu}%`],
+    ["Memory", bytes(status.usage.memory)],
+    ["Free disk space", bytes(status.usage.disk_free)],
+    ["Game port", String(status.game_port)],
+  ];
+  $("facts").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
+}
+
+async function refreshStatus() {
+  try { status = await api("status"); } catch { status = null; }
+  showStatus();
+}
+
+const CONFIRM = {
+  restart: ["Restart the server?", "The world is saved first. Players are disconnected.", "Restart"],
+  stop: ["Stop the server?", "The world is saved first. Players are disconnected.", "Stop"],
+  update: ["Update the game?", "The server stops while SteamCMD checks and updates the files, then starts again if it was running.", "Update"],
+};
+
+document.addEventListener("click", attempt(async (event) => {
+  const action = event.target.closest?.("[data-action]")?.dataset.action;
+  if (!action) return;
+  if (CONFIRM[action]) {
+    const [title, text, ok] = CONFIRM[action];
+    if (!(await ask({ title, text, ok }))) return;
+  }
+  await api(`server/${action}`, { method: "POST" });
+  await refreshStatus();
+}));
+
+// ---- console ------------------------------------------------------------------------------
+
+const MAX_LINES = 3000;
+const matches = (node) => node.textContent.toLowerCase().includes($("log-filter").value.toLowerCase());
+
+function lineClass({ source, text }) {
+  if (source !== "game") return source;
+  if (/ (ERR|EXC) /.test(text)) return "err";
+  if (/ WRN /.test(text)) return "warn";
+  return "";
+}
+
+let pending = [];
+function flushLog() {
+  const box = $("log");
+  const nodes = pending.map((item) => el("div", { className: lineClass(item), textContent: item.text }));
+  pending = [];
+  if ($("log-filter").value) nodes.forEach((node) => { node.hidden = !matches(node); });
+  box.append(...nodes);
+  while (box.childElementCount > MAX_LINES) box.firstChild.remove();
+  if ($("follow").checked) box.scrollTop = box.scrollHeight;
+}
+
+new EventSource("/api/log").onmessage = (event) => {
+  if (!pending.length) setTimeout(flushLog, 100);
+  pending.push(JSON.parse(event.data));
+};
+
+$("log-filter").addEventListener("input", () => {
+  for (const node of $("log").children) node.hidden = !matches(node);
+});
+$("follow").addEventListener("change", flushLog);
+
+const history = [];
+let historyAt = 0;
+$("command").addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+  event.preventDefault();
+  historyAt = Math.min(history.length, Math.max(0, historyAt + (event.key === "ArrowUp" ? -1 : 1)));
+  $("command").value = history[historyAt] ?? "";
+});
+$("command-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  const command = $("command").value.trim();
+  if (!command) return;
+  $("command").value = "";
+  history.push(command);
+  historyAt = history.length;
+  await api("command", { method: "POST", data: { command } });
+}));
+
+// ---- players ------------------------------------------------------------------------------
+
+async function banFields(name, player) {
+  const amount = el("input", { type: "number", min: 1, max: 1000, value: 1, required: true });
+  const unit = el("select", {}, ...["hours", "days", "weeks", "months", "years"].map((u) => el("option", { value: u, textContent: u })));
+  unit.value = "days";
+  const reason = el("input", { maxLength: 200 });
+  const fields = [el("label", {}, "Length", amount), el("label", {}, "Unit", unit), el("label", {}, "Reason", reason)];
+  if (!(await ask({ title: `Ban ${name}?`, ok: "Ban", fields }))) return;
+  await playerAction("ban", { player, amount: amount.valueAsNumber, unit: unit.value, reason: reason.value });
+}
+
+async function kick(name, player) {
+  const reason = el("input", { maxLength: 200 });
+  if (!(await ask({ title: `Kick ${name}?`, text: "They can join again right away.", ok: "Kick", fields: [el("label", {}, "Reason", reason)] }))) return;
+  await playerAction("kick", { player, reason: reason.value });
+}
+
+async function makeAdmin(name, player) {
+  if (!(await ask({ title: `Make ${name} an admin?`, text: "They get full access to every console command in the game.", ok: "Make admin" }))) return;
+  await playerAction("admin", { player, level: 0 });
+}
+
+async function playerAction(action, data) {
+  const { output } = await api(`players/${action}`, { method: "POST", data });
+  toast(output.join(" ") || "The command was sent.");
+  if (view === "players") await loadPlayers();
+}
+
+async function loadPlayers() {
+  const { players } = await api("players");
+  if (!players.length) {
+    const text = status?.state === "running" ? "Nobody is online." : "The server is not running.";
+    $("players").replaceChildren(el("p", { className: "empty", textContent: text }));
+    return;
+  }
+  $("players").replaceChildren(el("ul", { className: "list" }, ...players.map((p) => {
+    // The platform id survives a reconnect; the entity id is the fallback.
+    const id = p.platform_id || String(p.entity_id);
+    return el("li", {},
+      el("div", { className: "what" },
+        el("h3", { textContent: p.name }),
+        el("p", { className: "meta", textContent: `Level ${p.level}, health ${p.health}, ${p.zombies} zombie kills, ${p.deaths} deaths, ping ${p.ping} ms` }),
+        el("p", { className: "meta", textContent: id })),
+      el("div", { className: "do" },
+        el("button", { type: "button", textContent: "Kick", onclick: attempt(() => kick(p.name, id)) }),
+        el("button", { type: "button", textContent: "Ban", onclick: attempt(() => banFields(p.name, id)) }),
+        el("button", { type: "button", textContent: "Make admin", onclick: attempt(() => makeAdmin(p.name, id)) })));
+  })));
+}
+
+$("offline-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  const player = $("offline-id").value.trim();
+  const action = event.submitter?.value;
+  if (action === "ban") await banFields(player, player);
+  else if (action === "admin") await makeAdmin(player, player);
+  else await playerAction("unban", { player });
+}));
+
+// ---- mods ---------------------------------------------------------------------------------
+
+function modRow(mod) {
+  const about = [mod.version && `Version ${mod.version}`, mod.author && `by ${mod.author}`].filter(Boolean).join(" ");
+  const title = mod.display_name || mod.name || mod.folder;
+  const facts = [about, `Folder ${mod.folder}`, mod.has_code && "Contains code"].filter(Boolean).join(" · ");
+  const change = (action) => attempt(async () => {
+    try { await api(`mods/${action}`, { method: "POST", data: { folder: mod.folder } }); }
+    finally { await Promise.all([loadMods(), refreshStatus()]); }
+  });
+  const website = /^https?:\/\//i.test(mod.website)
+    ? el("a", { href: mod.website, target: "_blank", rel: "noopener noreferrer", textContent: "Website" }) : null;
+  return el("li", { className: mod.enabled ? "" : "off" },
+    el("div", { className: "what" },
+      el("h3", { textContent: title }),
+      mod.description ? el("p", { textContent: mod.description }) : null,
+      el("p", { className: "meta" }, facts, website ? " · " : null, website),
+      mod.error ? el("p", { className: "problem", textContent: mod.error }) : null),
+    mod.builtin ? el("span", { className: "muted", textContent: "Part of the game" })
+      : el("div", { className: "do" },
+        el("label", { className: "check" },
+          el("input", { type: "checkbox", checked: mod.enabled, onchange: change(mod.enabled ? "disable" : "enable") }), "Enabled"),
+        el("button", { type: "button", textContent: "Delete", onclick: attempt(async () => {
+          if (await ask({ title: `Delete ${title}?`, text: "The mod's files are removed from the server, including settings stored in its folder. Worlds that use its blocks or items may stop loading.", ok: "Delete" })) await change("delete")();
+        }) })));
+}
+
+async function loadMods() {
+  const { mods, eac_enabled } = await api("mods");
+  const own = mods.filter((mod) => !mod.builtin);
+  $("eac-note").hidden = !(eac_enabled && own.some((mod) => mod.enabled && mod.has_code));
+  const builtin = mods.filter((mod) => mod.builtin);
+  $("mods").replaceChildren(
+    own.length ? el("ul", { className: "list" }, ...own.map(modRow)) : el("p", { className: "empty", textContent: "No mods are installed yet." }),
+    builtin.length ? el("details", {}, el("summary", { textContent: `Included with the game (${builtin.length})` }), el("ul", { className: "list" }, ...builtin.map(modRow))) : "");
+}
+
+$("eac-off").addEventListener("click", attempt(async () => {
+  await api("config", { method: "PUT", data: { values: { EACEnabled: "false" } } });
+  toast("Easy Anti-Cheat is turned off from the next restart.");
+  await Promise.all([loadMods(), refreshStatus()]);
+}));
+
+function upload(file) {
+  const text = el("span", { textContent: file.name });
+  const bar = el("progress", { max: 1, value: 0 });
+  const row = el("li", {}, text, bar);
+  $("uploads").append(row);
+  // fetch() cannot report upload progress, so this uses XMLHttpRequest.
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/mods");
+    xhr.setRequestHeader("X-Panel-Request", "1");
+    xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+    xhr.upload.onprogress = (event) => { bar.value = event.loaded / event.total; };
+    xhr.upload.onload = () => { bar.removeAttribute("value"); text.textContent = `${file.name}: unpacking`; };
+    xhr.onloadend = () => {
+      row.remove();
+      let result = {};
+      try { result = JSON.parse(xhr.responseText); } catch { /* handled below */ }
+      if (xhr.status !== 200) {
+        toast(`${file.name}: ${result.error || "the upload failed."}`, true);
+      } else {
+        const parts = [];
+        if (result.installed.length) parts.push(`installed ${result.installed.join(", ")}`);
+        if (result.updated.length) parts.push(`replaced ${result.updated.join(", ")}`);
+        if (result.skipped.length) parts.push(`skipped ${result.skipped.join(", ")} (already part of the game)`);
+        toast(`${file.name}: ${parts.join("; ")}`);
+      }
+      resolve();
+    };
+    xhr.send(file);
+  });
+}
+
+async function uploadAll(files) {
+  for (const file of files) await upload(file);
+  await Promise.all([loadMods(), refreshStatus()]);
+}
+$("mod-files").addEventListener("change", attempt(async (event) => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  await uploadAll(files);
+}));
+for (const type of ["dragover", "dragleave", "drop"]) {
+  $("drop").addEventListener(type, (event) => {
+    event.preventDefault();
+    $("drop").classList.toggle("over", type === "dragover");
+    if (type === "drop") attempt(uploadAll)([...event.dataTransfer.files]);
+  });
+}
+
+// ---- settings -----------------------------------------------------------------------------
+
+let settings = [];
+const controls = new Map();
+const readControl = (input) => (input.type === "checkbox" ? String(input.checked) : input.value);
+
+function changedValues() {
+  return Object.fromEntries(settings.filter((s) => controls.has(s.name) && readControl(controls.get(s.name)) !== s.value)
+    .map((s) => [s.name, readControl(controls.get(s.name))]));
+}
+
+function showChanges() {
+  const changed = changedValues();
+  const count = Object.keys(changed).length;
+  $("savebar").hidden = !count;
+  $("save-count").textContent = `${count} unsaved ${count === 1 ? "change" : "changes"}`;
+  for (const [name, input] of controls) input.closest(".setting").classList.toggle("changed", name in changed);
+}
+
+function settingRow(setting) {
+  const id = `setting-${setting.name}`;
+  let input;
+  if (setting.type === "bool") input = el("input", { type: "checkbox", id, checked: setting.value === "true" });
+  else if (setting.type === "int") input = el("input", { type: "number", step: 1, id, value: setting.value });
+  else input = el("input", { type: "text", id, value: setting.value, spellcheck: false, autocomplete: "off" });
+  if (setting.locked) input.disabled = true;
+  else controls.set(setting.name, input);
+  const note = setting.locked ? "Managed by the container." : setting.value !== setting.default ? `Default: ${setting.default || "empty"}` : "";
+  return el("div", { className: "setting" },
+    el("div", {},
+      el("label", { htmlFor: id, textContent: setting.name }),
+      el("p", { textContent: [setting.description, note].filter(Boolean).join(" ") })),
+    input);
+}
+
+async function loadSettings() {
+  const result = await api("config");
+  settings = result.settings;
+  controls.clear();
+  if (!settings.length) {
+    $("config").replaceChildren(el("p", { className: "empty", textContent: "The settings appear here once the game is installed." }));
+  } else {
+    const groups = Map.groupBy(settings, (s) => s.section);
+    $("config").replaceChildren(...[...groups].map(([name, items]) =>
+      el("div", { className: "group" }, name ? el("h3", { textContent: name }) : null, ...items.map(settingRow))));
+  }
+  showName();
+  showChanges();
+  filterSettings();
+}
+
+function showName() {
+  const name = settings.find((s) => s.name === "ServerName")?.value;
+  if (name) { $("server-name").textContent = name; document.title = `${name} · 7 Days to Die`; }
+}
+
+function filterSettings() {
+  const query = $("config-filter").value.toLowerCase();
+  for (const group of document.querySelectorAll("#config .group")) {
+    const rows = [...group.querySelectorAll(".setting")];
+    for (const row of rows) row.hidden = !row.textContent.toLowerCase().includes(query);
+    group.hidden = rows.every((row) => row.hidden);
+  }
+}
+
+$("config-filter").addEventListener("input", filterSettings);
+$("config-form").addEventListener("input", showChanges);
+$("config-reset").addEventListener("click", attempt(loadSettings));
+$("config-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  const values = changedValues();
+  if (!Object.keys(values).length) return;
+  await api("config", { method: "PUT", data: { values } });
+  toast(status?.running ? "Saved. Restart the server to apply the changes." : "Saved.");
+  await Promise.all([loadSettings(), refreshStatus()]);
+}));
+window.addEventListener("beforeunload", (event) => {
+  if (Object.keys(changedValues()).length) event.preventDefault();
+});
+
+// ---- navigation ---------------------------------------------------------------------------
+
+const loaders = {
+  players: loadPlayers,
+  mods: loadMods,
+  settings: async () => { if (!Object.keys(changedValues()).length) await loadSettings(); },
+};
+
+function navigate() {
+  view = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "console";
+  for (const name of VIEWS) $(`view-${name}`).hidden = name !== view;
+  for (const link of document.querySelectorAll("nav a")) {
+    if (link.hash === `#${view}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (view === "console") flushLog();
+  if (loaders[view]) attempt(loaders[view])();
+}
+
+window.addEventListener("hashchange", navigate);
+await refreshStatus();
+attempt(loadSettings)();
+navigate();
+setInterval(() => {
+  if (document.hidden) return;
+  refreshStatus();
+  if (view === "players" && !$("dialog").open) loadPlayers().catch(() => {});
+}, 4000);
