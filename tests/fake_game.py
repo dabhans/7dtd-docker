@@ -69,5 +69,8 @@ if config["ServerName"] == "crash":
     sys.exit(3)
 assert re.fullmatch(r"\d+", config["TelnetPort"]) and config["TelnetPassword"] == ""
 server = Server(("127.0.0.1", int(config["TelnetPort"])), Telnet)
+if config["ServerName"] == "refused" and "-crossplatform=None" not in sys.argv:
+    log("[EOS] Failed registering session on backend: MissingFeature")
+log(f"Loading permissions file at '{config['UserDataFolder']}/Overhaul/Saves/serveradmin.xml'")
 log("StartGame done")
 server.serve_forever()

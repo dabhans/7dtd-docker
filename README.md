@@ -100,6 +100,7 @@ Set these in `.env`. All of them are optional.
 | `UPDATE_ON_START` | `true` | Update SteamCMD and the game at every start |
 | `AUTO_START` | `true` | Start the game with the container |
 | `RESTART_ON_CRASH` | `true` | Restart the game after a crash, up to three crashes in 30 minutes |
+| `EPIC_SERVICES` | `true` | Use Epic Online Services, which crossplay and Easy Anti-Cheat need. `false` is for Steam players only. See ["Server is still initializing"](docs/operations.md#troubleshooting) |
 | `STOP_TIMEOUT` | `90` | Seconds the game gets to save and stop |
 | `MAX_UPLOAD_MB` | `20480` | Largest mod archive |
 | `MAX_UNPACKED_MB` | `40960` | Largest unpacked size of a mod archive |

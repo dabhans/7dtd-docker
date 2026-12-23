@@ -56,10 +56,11 @@ and the game bring different versions of it. The game started and ran normally w
 ### Undead Legacy
 
 For version 2.7.40, which is made for the game's version 2.6. The loader and a small test mod have been
-tested on V2.6 (b14), but Undead Legacy itself has not been run with this project yet.
+tested on V2.6 (b14). Undead Legacy itself starts and loads its world on Linux.
 
 1. Create a backup if the server has a world you want to keep, and download it.
-2. Set `GAME_BRANCH=v2.6` in `.env` and run `docker compose up -d`. Check on the **Console** page that
+2. Set `GAME_BRANCH=v2.6` and `EPIC_SERVICES=false` in `.env` ([why](operations.md#troubleshooting)) and
+   run `docker compose up -d`. Check on the **Console** page that
    the game version is V 2.6 (b14).
 3. Upload `UndeadLegacy_2.7.40.zip` on the **Mods** page, as downloaded, and choose **Turn off Easy
    Anti-Cheat** there.

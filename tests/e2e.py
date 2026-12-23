@@ -155,9 +155,26 @@ def mods_in_use():
     assert "PanelPlugin patched: yes" in log
 
 
+def door():
+    """What the game itself says about letting players in, some time after it is up."""
+    time.sleep(20)
+    answer = [line for line in log_since_start().splitlines() if "PanelPlugin door:" in line][-1]
+    print(answer, "|", call("status")["message"], flush=True)
+    return answer
+
+
 call("server/restart", b"")
 wait_for("running", 10)
 mods_in_use()
+if branch == "v2.6":
+    # Epic Online Services refuse this version. The panel has to say so, and the option has to help.
+    assert "still initializing" in door() and "EPIC_SERVICES=false" in call("status")["message"]
+    os.environ["EPIC_SERVICES"] = "false"
+    docker("compose", "up", "-d")
+    wait_for("running", 15)
+    mods_in_use()
+assert "still initializing" not in (answer := door()) and "Allow" in answer
+assert not call("status")["message"]
 assert "libdl.so.2" in docker("exec", "7dtd", "cat", "/server/7dtd/7DaysToDieServer_Data/MonoBleedingEdge/etc/mono/config")
 
 # A setting that no installed mod knows: the game does not start, and the panel says why.

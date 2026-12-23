@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using BepInEx;
 using HarmonyLib;
 
@@ -15,6 +16,25 @@ public class PanelPlugin : BaseUnityPlugin
             AccessTools.Method(typeof(PanelPlugin), nameof(Answer)),
             postfix: new HarmonyMethod(typeof(PanelPlugin), nameof(Change)));
         Console.WriteLine("PanelPlugin patched: " + Answer());
+        new Thread(WatchDoor) { IsBackground = true }.Start();
+    }
+
+    // Asks the game the question it asks for every player: is the server ready to let somebody in?
+    private static void WatchDoor()
+    {
+        while (true)
+        {
+            Thread.Sleep(5000);
+            try
+            {
+                var check = Activator.CreateInstance(Type.GetType("ServerStateAuthorizer, Assembly-CSharp", true));
+                Console.WriteLine("PanelPlugin door: " + check.GetType().GetMethod("Authorize").Invoke(check, new object[] { null }));
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine("PanelPlugin door: " + e.GetType().Name);
+            }
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

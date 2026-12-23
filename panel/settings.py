@@ -54,6 +54,7 @@ class Settings:
     update_on_start: bool = True
     auto_start: bool = True
     restart_on_crash: bool = True
+    epic_services: bool = True
     stop_timeout: int = 90
     max_upload: int = 20480 * 1024**2
     max_unpacked: int = 40960 * 1024**2
@@ -78,6 +79,7 @@ class Settings:
             update_on_start=_bool("UPDATE_ON_START", True),
             auto_start=_bool("AUTO_START", True),
             restart_on_crash=_bool("RESTART_ON_CRASH", True),
+            epic_services=_bool("EPIC_SERVICES", True),
             stop_timeout=_int("STOP_TIMEOUT", 90, 5, 3600),
             max_upload=_int("MAX_UPLOAD_MB", 20480, 1, 1_000_000) * 1024**2,
             max_unpacked=_int("MAX_UNPACKED_MB", 40960, 1, 1_000_000) * 1024**2,

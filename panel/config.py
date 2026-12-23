@@ -83,6 +83,7 @@ class ServerConfig:
     def __init__(self, settings: Settings, loader: Loader):
         self.settings = settings
         self.loader = loader
+        self.admin_file = settings.user_data / "Saves" / "serveradmin.xml"
         self._extras_file = settings.config_file.with_name("mod-settings.json")
 
     def extras(self) -> dict[str, str]:
@@ -204,6 +205,7 @@ class ServerConfig:
         roots = [
             self.settings.game_dir / "Data" / "Worlds",
             self.settings.user_data / "GeneratedWorlds",
+            *self.settings.user_data.glob("*/GeneratedWorlds"),  # Undead Legacy has its own
             *self.settings.mods_dir.glob("*/Worlds"),
         ]
         names = {p.name for root in roots if root.is_dir() for p in root.iterdir() if p.is_dir()}
@@ -306,7 +308,7 @@ class ServerConfig:
         """Admins, whitelist and bans from the game's own file. Changes go through its console."""
         lists: dict[str, list[dict]] = {"admins": [], "whitelist": [], "bans": []}
         try:
-            root = ET.fromstring((self.settings.user_data / "Saves" / "serveradmin.xml").read_bytes())
+            root = ET.fromstring(self.admin_file.read_bytes())
         except (FileNotFoundError, ET.ParseError):
             return lists  # not created yet, or being written right now
         for key, path in (("admins", "users/user"), ("whitelist", "whitelist/user"), ("bans", "blacklist/blacklisted")):

@@ -12,6 +12,7 @@ import re
 import shutil
 import signal
 import time
+from pathlib import Path
 
 from .backups import BackupError, BackupStore
 from .config import ConfigError, ServerConfig
@@ -23,6 +24,9 @@ from .telnet import Console, ConsoleError, parse_players
 log = logging.getLogger("panel")
 
 READY = re.compile(r"StartGame done|GameServer\.LogOn successful")
+# The game lets nobody in until its session is registered with Epic Online Services, and never retries.
+NOT_REGISTERED = re.compile(r"\[EOS\] Failed registering session on backend: (\w+)")
+ADMIN_FILE = re.compile(r"Loading permissions file at '(.+)'")
 VERSION = re.compile(r"INF Version: (.+?) Compatibility Version")
 POLL_ECHO = re.compile(r"Executing command 'lp' by Telnet")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -63,6 +67,7 @@ class Supervisor:
         self._watch: asyncio.Task | None = None
         self._stopping = False
         self._closing = False
+        self._closed_door = ""
         self._crashes: list[float] = []
         self._loaded: str | None = None
         self._polled_at = 0.0
@@ -309,6 +314,7 @@ class Supervisor:
         self.proc = await asyncio.create_subprocess_exec(
             *command,
             *self.loader.arguments(),
+            *([] if self.settings.epic_services else ["-crossplatform=None"]),
             f"-configfile={self.settings.config_file}",
             cwd=self.settings.game_dir,
             env=self._environment(LD_LIBRARY_PATH=".", **self.loader.environment()),
@@ -320,13 +326,26 @@ class Supervisor:
         )
         self.started_at = time.time()
         self._cpu_sample = None
+        self._closed_door = ""
         self._watch = asyncio.create_task(self._supervise(self.proc))
 
     def _on_game_line(self, text: str):
         if self.state == "starting" and READY.search(text):
-            self.state, self.message = "running", ""
+            self.state, self.message = "running", self._closed_door
         if match := VERSION.search(text):
             self.version = match[1]
+        if match := NOT_REGISTERED.search(text):
+            self._closed_door = (
+                f"Players cannot join, because Epic Online Services refused the server ({match[1]}). If you and your "
+                "players use Steam, set EPIC_SERVICES=false in .env and recreate the container"
+            )
+            self.emit("panel", self._closed_door + ".")
+            if self.state == "running":
+                self.message = self._closed_door
+        if match := ADMIN_FILE.search(text):
+            path = Path(match[1])  # some overhauls keep their saves in a folder of their own
+            if path.is_relative_to(self.settings.user_data) and ".." not in path.parts:
+                self.config.admin_file = path
         if NOISE.match(text):
             return False
         # Leave out the panel's own polling of the player list, which would drown the log.

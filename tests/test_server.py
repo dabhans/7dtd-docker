@@ -212,3 +212,27 @@ def test_settings_are_checked(monkeypatch):
             patch.setitem(os.environ, name, value)
             with pytest.raises(ValueError):
                 Settings.from_env()
+
+
+async def test_a_refusal_by_epic_is_explained_and_can_be_avoided(make_client, settings):
+    client = await make_client()
+    await client.put("/api/config", json={"values": {"ServerName": "refused"}})
+    await post(client, "server/start")
+    status = await wait_for(client, "running")
+    assert "Players cannot join" in status["message"] and "MissingFeature" in status["message"]
+    settings.epic_services = False
+    await post(client, "server/restart")
+    status = await wait_for(client, "running")
+    assert status["message"] == ""
+
+
+async def test_access_lists_follow_the_overhaul(make_client, settings):
+    client = await make_client()
+    await post(client, "server/start")
+    await wait_for(client, "running")
+    folder = settings.user_data / "Overhaul" / "Saves"
+    folder.mkdir(parents=True)
+    (folder / "serveradmin.xml").write_text(
+        '<adminTools><users><user platform="Steam" userid="8" name="" permission_level="0"/></users></adminTools>'
+    )
+    assert (await (await client.get("/api/players")).json())["admins"][0]["id"] == "Steam_8"

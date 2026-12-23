@@ -4,7 +4,7 @@
 
 | Path in the container | Volume | Contents |
 | --- | --- | --- |
-| `/data/userdata/Saves` | `data` | Worlds, player data, `serveradmin.xml` |
+| `/data/userdata/Saves` | `data` | Worlds, player data, `serveradmin.xml`. Undead Legacy uses `/data/userdata/UndeadLegacy` instead |
 | `/data/userdata/GeneratedWorlds` | `data` | Random worlds |
 | `/data/mods` | `data` | Enabled mods. They are linked into the game folder at every start |
 | `/data/mods-disabled` | `data` | Disabled mods |
@@ -95,6 +95,16 @@ the **Settings** page, and check that the mod and the loader are enabled.
 
 **The server crashes after a game update or a new mod.** Disable your mods in the panel, start the
 server, and switch them back on a few at a time.
+
+**Players get "Server is still initializing" although the server is running.** The game lets nobody in until
+Epic Online Services have accepted the server, even if everybody plays on Steam. In December 2026 they refuse
+servers of V2.6 (`MissingFeature` in the log). The panel shows this next to the server's state. Set
+`EPIC_SERVICES=false` in `.env` and run `docker compose up -d`. Then:
+
+- Only Steam players can join, and Easy Anti-Cheat cannot be used.
+- The server still checks Steam accounts, but no longer the `EOS_` ids that players send along. The game
+  files its players under those, so somebody with a modified game could pose as another player. Set a
+  `ServerPassword`, and use `Steam_` ids for admins, as the panel does.
 
 **Friends cannot connect.** Check that the ports are forwarded for the right protocols, that everyone
 runs the same game version, and that `ServerDisabledNetworkProtocols` is `SteamNetworking` when the
