@@ -149,6 +149,6 @@ Set these in `.env`. All of them are optional.
 - [Backups, files and troubleshooting](docs/operations.md)
 - [How it works, and how to work on it](docs/development.md)
 
-This project is not affiliated with The Fun Pimps. The game is downloaded from Steam and is not part
+Released under the [MIT license](LICENSE). This project is not affiliated with The Fun Pimps. The game is downloaded from Steam and is not part
 of this repository. The idea of updating at every start comes from
 [didstopia/7dtd-server](https://github.com/Didstopia/7dtd-server).
