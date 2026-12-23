@@ -64,6 +64,15 @@ This makes a plain copy of the data volume. The panel cannot import it.
 
 `docker compose down -v` deletes the volumes: your worlds and the backups in them.
 
+## Wiping the world
+
+**Wipe world** at the bottom of the panel's **World** page starts over: it deletes what players have built,
+collected and explored in the current world. Settings, mods, admins, bans and other worlds stay. You have to
+type `DELETE` to confirm, and a backup is made first unless you turn that off. If the backup fails, nothing is
+wiped.
+
+The map stays the same. For another random map, change `WorldGenSeed` in **Settings** before you wipe.
+
 ## Folders instead of volumes
 
 To keep the data in a normal folder, replace `data:/data` in `docker-compose.yml` with `./data:/data`
@@ -105,6 +114,9 @@ servers of V2.6 (`MissingFeature` in the log). The panel shows this next to the 
 - The server still checks Steam accounts, but no longer the `EOS_` ids that players send along. The game
   files its players under those, so somebody with a modified game could pose as another player. Set a
   `ServerPassword`, and use `Steam_` ids for admins, as the panel does.
+
+**The server password is not accepted.** The game's password box takes 30 characters at most. Letters and
+numbers are the safest choice.
 
 **Friends cannot connect.** Check that the ports are forwarded for the right protocols, that everyone
 runs the same game version, and that `ServerDisabledNetworkProtocols` is `SteamNetworking` when the

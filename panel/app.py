@@ -317,6 +317,29 @@ async def change_loader(request):
     return web.json_response({"ok": True})
 
 
+def save_names(request) -> list[str]:
+    return [f"{save.parent.name}/{save.name}" for save in request.app["config"].saves()]
+
+
+@routes.get("/api/world/saves")
+async def list_saves(request):
+    return web.json_response({"saves": save_names(request)})
+
+
+@routes.post("/api/world/wipe")
+async def wipe_world(request):
+    data = await body(request)
+    if data.get("confirm") != "DELETE":
+        return fail("Type DELETE to confirm that the world should be wiped.")
+    saves = save_names(request)
+    if not saves:
+        return fail("There is no saved world to wipe.")
+    if data.get("saves") != saves:
+        return fail("The world to wipe has changed in the meantime. Look at it again before you confirm.")
+    request.app["supervisor"].request("wipe", data.get("backup") is not False)
+    return web.json_response({"ok": True}, status=202)
+
+
 # ---- backups ------------------------------------------------------------------------------------
 
 

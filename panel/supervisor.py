@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import signal
+import tempfile
 import time
 from pathlib import Path
 
@@ -166,14 +167,30 @@ class Supervisor:
 
     async def _do_backup(self) -> None:
         async with self._offline("backing up"), self.mods.lock:
-            settings = {s["name"]: s["value"] for s in self.config.describe()["settings"]}
-            info = {
-                "server_name": settings.get("ServerName", ""),
-                "world": settings.get("GameWorld", ""),
-                "game_version": self.version,
-            }
-            name = await asyncio.to_thread(self.backups.create, info, self._progress("Packing the backup"))
-            self.emit("panel", f"Backup created: {name}")
+            await self._pack_backup()
+
+    async def _do_wipe(self, with_backup: bool) -> None:
+        """Delete the progress in the current world. Settings, mods, admins and bans stay."""
+        async with self._offline("wiping"), self.mods.lock:
+            if with_backup:
+                await self._pack_backup()  # raises if it fails, and then nothing is wiped
+            saves = self.config.saves()
+            trash = Path(tempfile.mkdtemp(prefix="trash-", dir=self.settings.tmp_dir))
+            for number, save in enumerate(saves):
+                save.rename(trash / str(number))
+            self.message = "Deleting the world"
+            await asyncio.to_thread(shutil.rmtree, trash, True)
+            self.emit("panel", f"World wiped: {', '.join(f'{s.parent.name}/{s.name}' for s in saves) or 'nothing'}")
+
+    async def _pack_backup(self) -> None:
+        settings = {s["name"]: s["value"] for s in self.config.describe()["settings"]}
+        info = {
+            "server_name": settings.get("ServerName", ""),
+            "world": settings.get("GameWorld", ""),
+            "game_version": self.version,
+        }
+        name = await asyncio.to_thread(self.backups.create, info, self._progress("Packing the backup"))
+        self.emit("panel", f"Backup created: {name}")
 
     async def _do_restore(self, name: str) -> None:
         async with self._offline("restoring"), self.mods.lock:

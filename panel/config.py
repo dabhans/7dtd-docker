@@ -17,6 +17,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 from html import unescape
+from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 from .loader import Loader
@@ -323,6 +324,21 @@ class ServerConfig:
                     }
                 )
         return lists
+
+    def saves(self) -> list[Path]:
+        """The save folders of the game that is set up now: <saves>/<world>/<GameName>."""
+        world, game = self.value("GameWorld"), self.value("GameName")
+        root = self.admin_file.parent
+        if not root.is_dir() or not game:
+            return []
+        # A random world has a name of its own, so any world with a save called GameName counts.
+        return sorted(
+            save
+            for folder in root.iterdir()
+            if folder.is_dir() and not folder.is_symlink() and world in ("RWG", folder.name)
+            for save in folder.iterdir()
+            if save.name == game and save.is_dir() and not save.is_symlink()
+        )
 
     def fingerprint(self) -> str:
         try:

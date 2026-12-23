@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const VIEWS = ["console", "world", "players", "mods", "settings", "backups"];
 const STATE_LABELS = {
   running: "Running", starting: "Starting", stopping: "Stopping", stopped: "Stopped",
-  updating: "Updating", "backing up": "Backing up", restoring: "Restoring", crashed: "Crashed", error: "Error", offline: "Panel unreachable",
+  updating: "Updating", "backing up": "Backing up", restoring: "Restoring", wiping: "Wiping the world", crashed: "Crashed", error: "Error", offline: "Panel unreachable",
 };
 let status = null;
 let view = "";
@@ -269,6 +269,18 @@ async function loadWorld() {
   $("rule-name").replaceChildren(...[...rules.keys()].map((name) => el("option", { value: name, textContent: name })));
   showRule();
 }
+
+$("wipe").addEventListener("click", attempt(async () => {
+  const { saves } = await api("world/saves");
+  if (!saves.length) throw new Error("There is no saved world to wipe.");
+  const word = el("input", { required: true, pattern: "DELETE", autocomplete: "off", spellcheck: false, title: "DELETE, in capital letters" });
+  const backup = el("input", { type: "checkbox", checked: true });
+  const text = `This deletes ${saves.join(" and ")}: all buildings, items, characters and progress. Players are disconnected. The map stays the same; for another random map, change WorldGenSeed in the settings first.`;
+  const fields = [el("label", { className: "check" }, backup, "Create a backup first"), el("label", {}, "Type DELETE to confirm", word)];
+  if (!(await ask({ title: "Wipe the world?", text, ok: "Wipe world", fields }))) return;
+  await api("world/wipe", { method: "POST", data: { confirm: word.value, saves, backup: backup.checked } });
+  await refreshStatus();
+}));
 
 // ---- players ------------------------------------------------------------------------------
 

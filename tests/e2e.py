@@ -213,6 +213,18 @@ call("config", {"values": {"ServerName": "Something else"}}, "PUT")
 call("backups/restore", {"file": backup["file"]})
 wait_for("running", 10)
 
+# Wipe: the world starts over, with admins kept
+(save,) = call("world/saves")["saves"]
+command("settime 40 12 00")
+command("admin add Steam_76561198021925107 0")
+command("saveworld")
+time.sleep(3)
+call("world/wipe", {"confirm": "DELETE", "saves": [save], "backup": False})
+wait_for("running", 10)
+print(command("gettime"))
+assert "Day 1," in command("gettime")
+assert [entry["id"] for entry in call("players")["admins"]] == ["Steam_76561198021925107"]
+
 # Stopping the container saves the world, and everything is still there afterwards.
 started = time.time()
 docker("compose", "stop")

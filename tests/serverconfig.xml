@@ -17,6 +17,7 @@
 
 	<!-- World -->
 	<property name="GameWorld"						value="Navezgane"/>				<!-- "RWG" or any world name. -->
+	<property name="GameName"						value="MyGame"/>				<!-- Whatever you want the game name to be. -->
 	<property name="PlayerKillingMode"				value="3"/>						<!-- Player Killing Settings (0 = No Killing, 1 = Kill Allies Only, 2 = Kill Strangers Only, 3 = Kill Everyone) -->
 	<property name="LandClaimDecayMode"				value="0"/>						<!-- Controls how claims decay. 0=Slow (Linear) , 1=Fast (Exponential), 2=None (Full protection until claim is expired). -->
 	<!-- <property name="UserDataFolder"			value="absolute path" /> -->	<!-- Use this to override where the server stores all user data. -->
