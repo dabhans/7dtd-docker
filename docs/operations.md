@@ -64,6 +64,16 @@ This makes a plain copy of the data volume. The panel cannot import it.
 
 `docker compose down -v` deletes the volumes: your worlds and the backups in them.
 
+## Whitelist
+
+The **Players** page shows who is on the whitelist and whether it is on. While it is on, only those players
+and admins can join.
+
+The game itself has no such switch: it limits who can join as soon as its list has an entry. When you turn the
+whitelist off, the panel therefore empties the game's list and keeps the entries in
+`/data/config/whitelist.json`, until you turn it on again. Players that you add in the meantime are kept there
+too. An entry added with the game's own `whitelist add` command turns the whitelist on.
+
 ## Wiping the world
 
 **Wipe world** at the bottom of the panel's **World** page starts over: it deletes what players have built,

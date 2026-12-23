@@ -330,7 +330,6 @@ async function playerAction(action, data) {
 
 const LISTS = [
   ["admins", "Admins", "unadmin", "Remove admin", (e) => `Permission level ${e.level}`],
-  ["whitelist", "Whitelist (when it has entries, only these players and admins can join)", "unwhitelist", "Remove", () => ""],
   ["bans", "Banned players", "unban", "Remove ban", (e) => [e.until && `Until ${e.until}`, e.reason].filter(Boolean).join(". ")],
 ];
 
@@ -347,6 +346,8 @@ async function loadPlayers() {
   const data = await api("players");
   const { players } = data;
   showAccess(data);
+  showWhitelist(data.whitelist);
+  const listed = new Set(data.whitelist?.entries.map((e) => e.id));
   if (!players.length) {
     const text = status?.state === "running" ? "Nobody is online." : "The server is not running.";
     $("players").replaceChildren(el("p", { className: "empty", textContent: text }));
@@ -365,7 +366,9 @@ async function loadPlayers() {
         el("button", { type: "button", textContent: "Give item", onclick: attempt(() => give(p.name, p.entity_id)) }),
         el("button", { type: "button", textContent: "Kick", onclick: attempt(() => kick(p.name, id)) }),
         el("button", { type: "button", textContent: "Ban", onclick: attempt(() => banFields(p.name, id)) }),
-        el("button", { type: "button", textContent: "Make admin", onclick: attempt(() => makeAdmin(p.name, id)) })));
+        el("button", { type: "button", textContent: "Make admin", onclick: attempt(() => makeAdmin(p.name, id)) }),
+        data.whitelist && p.platform_id && !listed.has(id)
+          ? el("button", { type: "button", textContent: "Whitelist", onclick: attempt(() => changeWhitelist("add", { player: id, name: p.name })) }) : null));
   })));
 }
 
@@ -374,8 +377,51 @@ $("offline-form").addEventListener("submit", attempt(async (event) => {
   const player = $("offline-id").value.trim();
   const action = event.submitter?.value;
   if (action === "ban") await banFields(player, player);
-  else if (action === "admin") await makeAdmin(player, player);
-  else await playerAction("whitelist", { player });
+  else await makeAdmin(player, player);
+}));
+
+async function changeWhitelist(action, data = {}) {
+  const { message } = await api(`whitelist/${action}`, { method: "POST", data });
+  toast(message);
+  await loadPlayers();
+}
+
+function showWhitelist(list) {
+  const button = $("whitelist-switch");
+  $("whitelist-form").hidden = !list;
+  button.hidden = !list?.entries.length;
+  $("whitelist").replaceChildren();
+  if (!list) {
+    $("whitelist-state").textContent = "Start the server to see and change the whitelist.";
+    return;
+  }
+  const { on, entries } = list;
+  $("whitelist-state").textContent = on
+    ? "On. Only these players and admins can join."
+    : `Off. It does not limit who can join. ${entries.length ? "These entries are kept for when you turn it on." : "Add a player to be able to turn it on."}`;
+  button.textContent = on ? "Turn off" : "Turn on";
+  button.onclick = attempt(async () => {
+    const [title, text] = on
+      ? ["Turn the whitelist off?", "Players who are not on it can join too. The entries are kept, so you can turn it on again."]
+      : ["Turn the whitelist on?", "From then on, only the players on it and admins can join."];
+    if (await ask({ title, text, ok: button.textContent })) await changeWhitelist(on ? "off" : "on");
+  });
+  if (!entries.length) return;
+  const active = entries.filter((e) => e.active).length;
+  $("whitelist").append(el("ul", { className: "list" }, ...entries.map((entry) => el("li", {},
+    el("div", { className: "what" }, el("strong", { textContent: entry.name || entry.id }),
+      el("p", { className: "meta", textContent: [entry.name && entry.id, entry.group && "Steam group", on && !entry.active && "Saved, but not active"].filter(Boolean).join(" · ") })),
+    el("button", { type: "button", textContent: "Remove", onclick: attempt(async () => {
+      const last = entry.active && active === 1;
+      if (last && !(await ask({ title: `Remove ${entry.name || entry.id}?`, text: "This is the last active entry. The whitelist turns off, and does not limit who can join anymore.", ok: "Remove" }))) return;
+      await changeWhitelist("remove", { player: entry.id });
+    }) })))));
+}
+
+$("whitelist-form").addEventListener("submit", attempt(async (event) => {
+  event.preventDefault();
+  await changeWhitelist("add", { player: $("whitelist-id").value.trim(), name: $("whitelist-name").value });
+  event.target.reset();
 }));
 
 // ---- mods ---------------------------------------------------------------------------------

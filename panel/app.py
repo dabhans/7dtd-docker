@@ -23,6 +23,7 @@ from .security import add_headers, guard
 from .settings import Settings
 from .supervisor import Busy, Supervisor
 from .telnet import ConsoleError, clean_command, quote
+from .whitelist import Whitelist
 
 STATIC = Path(__file__).parent / "static"
 PLAYER_ID = re.compile(r"(?:\d{1,10}|[A-Za-z]{2,10}_[A-Za-z0-9]{1,64})")
@@ -167,12 +168,30 @@ async def command(request):
 
 @routes.get("/api/players")
 async def players(request):
-    return web.json_response(
-        {"players": await request.app["supervisor"].players(), **request.app["config"].access_lists()}
-    )
+    lists = request.app["config"].access_lists()
+    # Only a running game tells where its file is, because overhauls can move it.
+    running = request.app["supervisor"].state == "running"
+    lists["whitelist"] = await request.app["whitelist"].describe() if running else None
+    return web.json_response({"players": await request.app["supervisor"].players(), **lists})
 
 
-@routes.post("/api/players/{action:kick|ban|unban|admin|unadmin|whitelist|unwhitelist}")
+@routes.post("/api/whitelist/{action:add|remove|on|off}")
+async def change_whitelist(request):
+    whitelist: Whitelist = request.app["whitelist"]
+    data = await body(request)
+    if request.app["supervisor"].state != "running":
+        raise ConsoleError("The game server is not running.")
+    action = request.match_info["action"]
+    if action == "add":
+        message = await whitelist.add(text_field(data, "player"), text_field(data, "name", ""))
+    elif action == "remove":
+        message = await whitelist.remove(text_field(data, "player"))
+    else:
+        message = await (whitelist.turn_on() if action == "on" else whitelist.turn_off())
+    return web.json_response({"message": message})
+
+
+@routes.post("/api/players/{action:kick|ban|unban|admin|unadmin}")
 async def player_action(request):
     data = await body(request)
     player = text_field(data, "player")
@@ -187,13 +206,8 @@ async def player_action(request):
         if type(amount) is not int or not 1 <= amount <= 1000 or unit not in DURATIONS:
             return fail("That is not a valid ban duration.")
         line = f"ban add {player} {amount} {unit} {reason}"
-    elif action in ("unban", "unadmin", "whitelist", "unwhitelist"):
-        line = {
-            "unban": "ban remove",
-            "unadmin": "admin remove",
-            "whitelist": "whitelist add",
-            "unwhitelist": "whitelist remove",
-        }[action] + f" {player}"
+    elif action in ("unban", "unadmin"):
+        line = f"{'ban' if action == 'unban' else 'admin'} remove {player}"
     else:
         level = data.get("level", 0)
         if type(level) is not int or not 0 <= level <= 1000:
@@ -412,6 +426,7 @@ def create_app(settings: Settings, boot: bool = True) -> web.Application:
     app["mods"] = ModStore(settings, app["loader"])
     app["backups"] = BackupStore(settings)
     app["supervisor"] = Supervisor(settings, app["config"], app["mods"], app["backups"], app["loader"])
+    app["whitelist"] = Whitelist(app["config"], lambda line: run_command(app["supervisor"], line))
     app["streams"] = set()
     app["mods"].clear_tmp()
     app.add_routes(routes)

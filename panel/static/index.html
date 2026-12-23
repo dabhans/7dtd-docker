@@ -122,7 +122,16 @@
         <label>Player id<input id="offline-id" required placeholder="Steam_7656… or EOS_…" spellcheck="false"></label>
         <button type="submit" value="ban">Ban…</button>
         <button type="submit" value="admin">Make admin</button>
-        <button type="submit" value="whitelist">Add to whitelist</button>
+      </form>
+    </div>
+    <div class="group">
+      <div class="toolbar"><h3>Whitelist</h3><button type="button" id="whitelist-switch" hidden></button></div>
+      <p id="whitelist-state" class="muted intro"></p>
+      <div id="whitelist"></div>
+      <form id="whitelist-form" class="inline-form" hidden>
+        <label>Player id<input id="whitelist-id" required placeholder="Steam_7656…" spellcheck="false"></label>
+        <label>Name (optional)<input id="whitelist-name" maxlength="100" spellcheck="false"></label>
+        <button type="submit">Add to whitelist</button>
       </form>
     </div>
     <div id="access"></div>

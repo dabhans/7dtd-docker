@@ -5,16 +5,44 @@ ServerName picks the behaviour: "crash" exits by itself, "deaf" ignores the shut
 
 import os
 import re
+import shlex
 import socketserver
 import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 path = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("-configfile="))
 config = {p.get("name"): p.get("value") for p in ET.parse(path).getroot()}
 start = time.time()
 clock = [3, 14, 30]
+
+
+admin_file = Path(config["UserDataFolder"], "Overhaul", "Saves", "serveradmin.xml")
+whitelist = {}
+if admin_file.exists():
+    for entry in ET.parse(admin_file).iterfind("whitelist/*"):
+        user = f"{entry.get('platform')}_{entry.get('userid')}"
+        whitelist[entry.get("steamID") or user] = entry.get("name", "")
+
+
+def change_whitelist(action, player, name=""):
+    if action.startswith("add"):
+        whitelist[player] = name
+    else:
+        whitelist.pop(player, None)
+    root = ET.parse(admin_file).getroot() if admin_file.exists() else ET.Element("adminTools")
+    for old in root.findall("whitelist"):
+        root.remove(old)
+    section = ET.SubElement(root, "whitelist")
+    for key, value in whitelist.items():
+        platform, _, user = key.rpartition("_")
+        ids = {"platform": platform, "userid": user} if platform else {"steamID": key}
+        ET.SubElement(section, "user" if platform else "group", ids | {"name": value})
+    admin_file.parent.mkdir(parents=True, exist_ok=True)
+    threading.Timer(0.3, ET.ElementTree(root).write, [admin_file]).start()  # the game is not instant either
+    return f"{player} {action}"
 
 
 def log(text):
@@ -52,6 +80,8 @@ class Telnet(socketserver.StreamRequestHandler):
                 self.reply("Set time to 1")
             elif command == "getgamepref":
                 self.reply("GamePref.XPMultiplier = 100\r\nGamePref.ServerName = x\r\nGamePref.LootTimer = ")
+            elif command.startswith("whitelist "):
+                self.reply(change_whitelist(*shlex.split(command)[1:]))
             else:
                 self.reply(f"You said {command}")
 

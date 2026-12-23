@@ -52,7 +52,7 @@ Port 8090 (TCP) is the panel. Leave it out.
 | --- | --- |
 | Console | Live server log and a command line for every console command the game has |
 | World | Save, message everyone, set the time and weather, call airdrops and hordes, try out values live, wipe the world |
-| Players | Message, give items, kick, ban, make admin, whitelist, and see who has which access |
+| Players | Message, give items, kick, ban, make admin, manage the whitelist and turn it on or off, and see who has which access |
 | Mods | Upload, switch on and off, and delete mods. See [Mods](docs/mods.md) |
 | Settings | Every setting in the game's `serverconfig.xml`, with the game's own descriptions, and settings that mods add |
 | Backups | Create, download, import and restore backups. See [Backups](docs/operations.md#backups) |

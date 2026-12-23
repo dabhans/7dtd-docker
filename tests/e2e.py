@@ -76,13 +76,33 @@ for text in (
     command(text)
 
 steam = "Steam_76561198021925107"
-for action, key in (("admin", "admins"), ("whitelist", "whitelist"), ("ban", "bans")):
+for action, key in (("admin", "admins"), ("ban", "bans")):
     print(call(f"players/{action}", {"player": steam, "reason": "just a test"}))
     time.sleep(2)
     assert [e["id"] for e in call("players")[key]] == [steam], call("players")
     print(call(f"players/un{action}", {"player": steam}))
     time.sleep(2)
     assert call("players")[key] == []
+
+# The whitelist, and the off switch that the panel adds to it
+group = "103582791434672565"
+command(f'whitelist addgroup {group} "A group"')
+time.sleep(2)
+print(call("whitelist/add", {"player": steam, "name": "Some 'one"}))
+before = call("players")["whitelist"]
+assert before["on"] and {(e["id"], e["name"], e["group"]) for e in before["entries"]} == {
+    (steam, "Some 'one", False), (group, "A group", True),
+}, before  # fmt: skip
+print(call("whitelist/off", {}))
+assert "whitelist only mode not enabled" in command("whitelist list")
+after = call("players")["whitelist"]
+assert not after["on"] and [e["id"] for e in after["entries"]] == [e["id"] for e in before["entries"]], after
+print(call("whitelist/on", {}))
+assert "Whitelist only mode active" in command("whitelist list")
+assert call("players")["whitelist"] == before
+for entry in (steam, group):
+    print(call("whitelist/remove", {"player": entry}))
+assert call("players")["whitelist"] == {"on": False, "entries": []}
 
 # What the World page relies on
 command("settime 12 14 30")

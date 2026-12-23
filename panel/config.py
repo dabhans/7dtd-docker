@@ -95,7 +95,7 @@ class ServerConfig:
             return {}
 
     def _write_extras(self, extras: dict[str, str]) -> None:
-        self._replace(self._extras_file, json.dumps(extras, indent=1, ensure_ascii=False))
+        self.replace_file(self._extras_file, json.dumps(extras, indent=1, ensure_ascii=False))
 
     def add_extras(self, text: str) -> list[str]:
         """Take over <property .../> lines, as printed in the instructions of a mod."""
@@ -294,10 +294,10 @@ class ServerConfig:
         path = self.settings.config_file
         if path.is_file() and path.read_text("utf-8") == text:
             return
-        self._replace(path, text)
+        self.replace_file(path, text)
 
     @staticmethod
-    def _replace(path, text: str) -> None:
+    def replace_file(path, text: str) -> None:
         temporary = path.with_name(path.name + ".new")
         with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
@@ -307,12 +307,22 @@ class ServerConfig:
 
     def access_lists(self) -> dict[str, list[dict]]:
         """Admins, whitelist and bans from the game's own file. Changes go through its console."""
-        lists: dict[str, list[dict]] = {"admins": [], "whitelist": [], "bans": []}
         try:
-            root = ET.fromstring(self.admin_file.read_bytes())
-        except (FileNotFoundError, ET.ParseError):
-            return lists  # not created yet, or being written right now
-        for key, path in (("admins", "users/user"), ("whitelist", "whitelist/user"), ("bans", "blacklist/blacklisted")):
+            return self.read_access()
+        except (FileNotFoundError, ET.ParseError):  # not created yet, or being written right now
+            return {"admins": [], "whitelist": [], "bans": []}
+
+    def read_access(self) -> dict[str, list[dict]]:
+        root = ET.fromstring(self.admin_file.read_bytes())
+        lists: dict[str, list[dict]] = {"admins": [], "bans": []}
+        lists["whitelist"] = [
+            {"id": f"{e.get('platform', '')}_{e.get('userid', '')}", "name": e.get("name", ""), "group": False}
+            for e in root.iterfind("whitelist/user")
+        ] + [
+            {"id": e.get("steamID", ""), "name": e.get("name", ""), "group": True}
+            for e in root.iterfind("whitelist/group")
+        ]
+        for key, path in (("admins", "users/user"), ("bans", "blacklist/blacklisted")):
             for entry in root.iterfind(path):
                 lists[key].append(
                     {

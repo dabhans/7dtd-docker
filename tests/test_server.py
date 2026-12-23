@@ -134,7 +134,6 @@ async def test_player_actions_cannot_inject_commands(make_client):
         "ban": ({"amount": 2, "unit": "weeks"}, f'ban add {steam} 2 weeks "No reason given"'),
         "unban": ({}, f"ban remove {steam}"),
         "admin": ({}, f"admin add {steam} 0"),
-        "whitelist": ({}, f"whitelist add {steam}"),
     }
     for action, (data, expected) in cases.items():
         assert await post(client, f"players/{action}", player=steam, **data) == (200, {"output": [f"You said {expected}"]})
