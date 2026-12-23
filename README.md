@@ -11,40 +11,75 @@ and support for mods.
   loader, such as Undead Legacy, work too.
 - **Backups.** Pack worlds, players, settings and mods into one file, and restore it here or on
   another server.
-- **Locked down.** No root, no Linux capabilities, a read-only system and no access to Docker. Only
-  the game ports are meant for the internet.
+- **Locked down.** No root, no Linux capabilities, a read-only system, and no access to Docker or to
+  other containers. Only the game ports are meant for the internet.
 
 > **The panel has no login.** Anyone on your LAN can use it. Never forward its port (8090) in your
 > router. See [Security](docs/security.md).
 
 ## Requirements
 
-- A 64-bit x86 Linux server with Docker and Docker Compose v2
+- A 64-bit x86 Linux server with [Docker Engine](https://docs.docker.com/engine/install/), which includes
+  Docker Compose, and `git`
 - 8 GB of memory, or 12 GB and up for large worlds, many players or overhaul mods
 - 40 GB of free disk space (the game takes 16 GB, and updates need room to work), and more for
   large overhauls
 
+You do not need a Steam account for the server. Players need the game.
+
 ## Getting started
+
+### 1. Start the server
 
 ```sh
 git clone https://github.com/dabhans/7dtd-docker.git
 cd 7dtd-docker
-cp .env.example .env    # optional: set PANEL_BIND_IP to the server's LAN address
+cp .env.example .env
 docker compose up -d --build
 ```
 
-Open `http://<server address>:8090`. The first start downloads about 14 GB, and the panel shows how
-far it has come. Then go to **Settings**, choose a name, a password and a world, and restart the
-server from the panel.
+If Docker answers "permission denied", put `sudo` in front of the `docker` commands.
 
-To let friends join over the internet, forward these ports in your router to the Docker server:
+The defaults in `.env` work as they are. To run an older version of the game, or Undead Legacy, change
+`.env` first: see [Changing the game version](docs/operations.md#changing-the-game-version) and
+[Undead Legacy](docs/mods.md#undead-legacy).
+
+### 2. Set it up in the panel
+
+Open `http://<server address>:8090` on a computer in the same network. `hostname -I` on the server
+shows its address, which is usually the first one.
+
+The first start downloads about 14 GB. When the panel says **Running**, open **Settings** and choose at least:
+
+- `ServerName`, the name in the server list
+- `ServerPassword`, up to 30 letters and numbers. Without one, anybody can join
+- `GameWorld` and `GameName`: the map, and the name of your saved game
+
+Save, and choose **Restart** at the top.
+
+### 3. Join
+
+In the game, choose **Join a Game**, then **Connect to IP...**, and enter the server's address and port
+26900. At home, use its LAN address.
+
+To give yourself admin rights, join once and choose **Make admin** next to your name on the panel's
+**Players** page.
+
+### 4. Let friends join over the internet
+
+Forward these ports in your router to the Docker server. Your friends then connect to your public IP
+address, or find the server by name in the server browser.
 
 | Port | Protocol | Purpose |
 | --- | --- | --- |
 | 26900 | TCP and UDP | Game and server list |
 | 26901-26902 | UDP | Game |
 
-Port 8090 (TCP) is the panel. Leave it out.
+Never forward 8090 (TCP), the panel. If your router sends every port to the server (often called "DMZ" or
+"exposed host"), set `PANEL_BIND_IP` in `.env` to an address that only your LAN can reach, or block 8090 from
+the internet.
+
+If something does not work, see [Troubleshooting](docs/operations.md#troubleshooting).
 
 ## Using the panel
 
@@ -76,7 +111,8 @@ the container. If Steam cannot be reached, the installed version is started inst
 
 To run another version of the game, see [Changing the game version](docs/operations.md#changing-the-game-version).
 
-To update this project and the base system as well:
+To update this project and the base system as well, run this in the project's folder. Your worlds,
+settings and mods stay:
 
 ```sh
 git pull

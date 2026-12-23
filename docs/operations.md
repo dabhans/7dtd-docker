@@ -11,6 +11,7 @@
 | `/data/loader` | `data` | The BepInEx mod loader, if a mod brought one |
 | `/data/config/serverconfig.xml` | `data` | Your settings |
 | `/data/config/mod-settings.json` | `data` | Settings you added for mods |
+| `/data/config/whitelist.json` | `data` | Whitelist entries while the whitelist is off |
 | `/data/backups` | `data` | Backups made or imported in the panel |
 | `/server` | `server` | SteamCMD and the game. Can always be downloaded again |
 
@@ -21,8 +22,9 @@ a mod may need them. The old file is then kept as `serverconfig.xml.old`.
 
 ## Changing the game version
 
-Set `GAME_BRANCH` in `.env`, for example `v2.6`, and run `docker compose up -d`. The names are those of the
-game's betas in Steam. With `public` the server follows the latest stable version.
+Set `GAME_BRANCH` in `.env`, for example `GAME_BRANCH=v2.6`, and run `docker compose up -d`. The names are
+those of the game's betas in Steam. With `public` the server follows the latest stable version. V2.6 also
+needs `EPIC_SERVICES=false`, or nobody can join (see [Troubleshooting](#troubleshooting)).
 
 Create and download a backup first, and choose a new `GameName` when you go back to an older version, so
 that it does not open a world from a newer one. Settings that the chosen version does not have are removed.
@@ -62,7 +64,10 @@ docker compose start
 
 This makes a plain copy of the data volume. The panel cannot import it.
 
-`docker compose down -v` deletes the volumes: your worlds and the backups in them.
+## Uninstalling
+
+`docker compose down` removes the container and keeps your data. `docker compose down -v` also deletes the
+volumes: the game, your worlds and the backups in them. Download the backups you want to keep first.
 
 ## Whitelist
 
@@ -128,6 +133,8 @@ servers of V2.6 (`MissingFeature` in the log). The panel shows this next to the 
 **The server password is not accepted.** The game's password box takes 30 characters at most. Letters and
 numbers are the safest choice.
 
-**Friends cannot connect.** Check that the ports are forwarded for the right protocols, that everyone
-runs the same game version, and that `ServerDisabledNetworkProtocols` is `SteamNetworking` when the
-ports are forwarded.
+**Friends cannot connect.** Check that the panel says **Running**, that the ports are forwarded for the right protocols, that everyone
+runs the same game version, and that `ServerDisabledNetworkProtocols` is `SteamNetworking` (the default)
+when the ports are forwarded. If you can join through the LAN address but friends cannot, the router is the
+place to look. Some internet providers share one public address between customers (CGNAT), which makes port
+forwarding impossible. Ask them for an address of your own.

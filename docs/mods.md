@@ -60,8 +60,7 @@ tested on V2.6 (b14). Undead Legacy itself starts and loads its world on Linux.
 
 1. Create a backup if the server has a world you want to keep, and download it.
 2. Set `GAME_BRANCH=v2.6` and `EPIC_SERVICES=false` in `.env` ([why](operations.md#troubleshooting)) and
-   run `docker compose up -d`. Check on the **Console** page that
-   the game version is V 2.6 (b14).
+   run `docker compose up -d`. Check on the **Console** page that the game version is V 2.6 (b14).
 3. Upload `UndeadLegacy_2.7.40.zip` on the **Mods** page, as downloaded, and choose **Turn off Easy
    Anti-Cheat** there.
 4. On the **Settings** page, enter a new `GameName` so that a new world is made. If you want to change the
@@ -69,8 +68,8 @@ tested on V2.6 (b14). Undead Legacy itself starts and loads its world on Linux.
 5. Restart the server.
 
 Every player needs the `v2.6` branch in Steam (**Properties > Betas**), the same version of Undead Legacy
-and the game started without EAC. Plan for 12 GB of memory or more, and
-about 25 GB of free disk space for the installation.
+and the game started without EAC. Plan for 12 GB of memory or more, and about 25 GB of free disk space for
+the installation. The mod is not part of this project: download it from its own site.
 
 ## Load order
 
