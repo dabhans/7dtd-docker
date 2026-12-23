@@ -1,0 +1,29 @@
+# Keeps the game container away from your LAN, the Docker server itself and other containers' ports.
+# Players, the panel, DNS and the internet keep working. See docs/security.md.
+[Unit]
+Description=Firewall for the 7 Days to Die container
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/iptables -N 7DTD
+ExecStartPre=/usr/sbin/iptables -F 7DTD
+ExecStartPre=-/usr/sbin/iptables -D DOCKER-USER -i 7dtd0 -j 7DTD
+ExecStartPre=-/usr/sbin/iptables -D INPUT -i 7dtd0 -j 7DTD
+# Answers to connections that others opened, and name lookups, which often go to the router.
+ExecStart=/usr/sbin/iptables -A 7DTD -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+ExecStart=/usr/sbin/iptables -A 7DTD -p udp --dport 53 -j RETURN
+ExecStart=/usr/sbin/iptables -A 7DTD -p tcp --dport 53 -j RETURN
+ExecStart=/usr/sbin/iptables -A 7DTD -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,169.254.0.0/16 -j DROP
+ExecStart=/usr/sbin/iptables -I DOCKER-USER -i 7dtd0 -j 7DTD
+ExecStart=/usr/sbin/iptables -I INPUT -i 7dtd0 -j 7DTD
+ExecStop=-/usr/sbin/iptables -D DOCKER-USER -i 7dtd0 -j 7DTD
+ExecStop=-/usr/sbin/iptables -D INPUT -i 7dtd0 -j 7DTD
+ExecStop=-/usr/sbin/iptables -F 7DTD
+ExecStop=-/usr/sbin/iptables -X 7DTD
+
+[Install]
+WantedBy=multi-user.target

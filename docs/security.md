@@ -47,5 +47,24 @@ are.
 - Uploaded archives are unpacked with size limits. Links, special files and paths that point outside
   the mod folder are refused.
 
-The game needs outgoing internet access for Steam and Epic services. Like any container, it can also
-reach your LAN. If that worries you, put the Docker server in its own network segment.
+## What the container can reach
+
+| From the game container to | As shipped | With the firewall below |
+| --- | --- | --- |
+| Internet, for Steam, Epic services and players | Yes | Yes |
+| Other containers | No | No |
+| Ports that other containers publish on the Docker server | Yes | No |
+| The Docker server and the rest of your LAN | Yes | Only name lookups (port 53) |
+
+The container has a Docker network of its own, in which containers cannot talk to each other. Docker
+itself cannot block the last two rows, so that takes a firewall on the Docker server. On a system with
+systemd and iptables, such as Ubuntu or Debian, run this in the project's folder:
+
+```sh
+sudo cp extras/7dtd-firewall.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now 7dtd-firewall
+```
+
+It stays on after a reboot. Players and the panel are not affected, because it only stops connections
+that the container opens itself. To remove it, run `sudo systemctl disable --now 7dtd-firewall`.

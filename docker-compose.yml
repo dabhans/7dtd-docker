@@ -31,6 +31,7 @@ services:
     volumes:
       - data:/data # worlds, settings and mods: back this up
       - server:/server # SteamCMD and the game files: can always be downloaded again
+    networks: [isolated]
     read_only: true
     tmpfs:
       - /tmp:size=512m,mode=1777
@@ -43,6 +44,13 @@ services:
       options:
         max-size: 20m
         max-file: "5"
+
+networks:
+  # A network of its own, in which containers cannot talk to each other. Do not add others to it.
+  isolated:
+    driver_opts:
+      com.docker.network.bridge.name: 7dtd0 # extras/7dtd-firewall.service refers to it
+      com.docker.network.bridge.enable_icc: "false"
 
 volumes:
   data:

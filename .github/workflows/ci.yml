@@ -24,7 +24,7 @@ jobs:
       - run: docker compose build -q
       - name: Start the hardened container without the game
         run: |
-          docker compose run -d --name panel -p 127.0.0.1:18090:8090 -e AUTO_START=false 7dtd
+          docker compose run -d --name panel -p 18090:8090 -e AUTO_START=false 7dtd
           for i in $(seq 30); do curl -fs http://127.0.0.1:18090/healthz && break; sleep 1; done
           test "$(docker exec panel id -u)" = 1000
           docker exec panel grep -E 'CapEff:\s+0+$' /proc/1/status
@@ -32,6 +32,8 @@ jobs:
           ! docker exec panel touch /app/x
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://127.0.0.1:18090/)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18090/)" = 200
+      - name: The container cannot reach its neighbours
+        run: bash tests/network.sh
       - name: SteamCMD runs in the container
         # Only as far as logging in: this runner has no room for the game.
         run: |
