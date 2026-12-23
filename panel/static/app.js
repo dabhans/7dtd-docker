@@ -558,6 +558,21 @@ function showChanges() {
   for (const [name, input] of controls) input.closest(".setting").classList.toggle("changed", name in changed);
 }
 
+// A password box with an eye button that shows what is in it.
+function withEye(input) {
+  input.type = "password";
+  input.autocomplete = "new-password"; // keeps the browser from filling in one of its own
+  const eye = el("button", { type: "button", className: "eye", title: "Show password", "aria-label": "Show password" });
+  eye.addEventListener("click", () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    eye.classList.toggle("off", show);
+    eye.title = show ? "Hide password" : "Show password";
+    eye.setAttribute("aria-label", eye.title);
+  });
+  return el("div", { className: "secret" }, input, eye);
+}
+
 function settingRow(setting) {
   const id = `setting-${setting.name}`;
   let input;
@@ -580,7 +595,7 @@ function settingRow(setting) {
       el("label", { htmlFor: id, textContent: setting.name }),
       el("p", { textContent: [setting.description, note].filter(Boolean).join(" ") }),
       setting.extra ? el("button", { type: "button", textContent: "Remove", onclick: attempt(() => changeExtra("remove", { name: setting.name })) }) : null),
-    input, list ?? "");
+    /password$/i.test(setting.name) && !setting.locked && input.type === "text" ? withEye(input) : input, list ?? "");
 }
 
 async function changeExtra(action, data) {
